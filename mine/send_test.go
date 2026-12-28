@@ -95,8 +95,8 @@ const termA = { address: "t1", program: { key: "agy" } };
 const v1 = { version: "1.1.0" };
 
 // 1) Repeated Go Solo while held keeps "Not sent yet", and double-click in same tick doesn't fake Sent.
-order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Eri", skill: "solo" }, cx);
-order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Eri", skill: "solo" }, cx);
+order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo" }, cx);
+order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo" }, cx);
 await flush();
 assert.equal(calls.length, 1, "same-tick duplicate must not run hc twice");
 assert.equal(noteOf("/proj-a", v1), null, "must not show Sent before hc returns");
@@ -107,7 +107,7 @@ assert.ok(note && note.waits && note.text.includes("Not sent yet"), "expected No
 
 // Pressing Start (forget) and Go Solo again while held must leave the note intact.
 forget("/proj-a", "1.1.0");
-order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Eri", skill: "solo" }, cx);
+order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo" }, cx);
 await flush();
 note = noteOf("/proj-a", v1);
 assert.ok(note && note.waits && note.text.includes("Not sent yet"), "repeat Go Solo erased Not sent yet: " + JSON.stringify(note));
@@ -128,7 +128,7 @@ forget("/proj-a", "1.1.0");
 assert.equal(noteOf("/proj-a", v1), null, "forget should clear completed error note");
 
 // 2) Plan delegates to roadmap plan-send, survives simulated mod reload via SendWatch, shows hold hint after 2s, and updates on sent/failed/cancel.
-order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Eri", skill: "plan-version" }, cx);
+order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "plan-version" }, cx);
 await flush();
 assert.equal(planState("/proj-a", v1), "sending");
 const planCall = pending.shift();
@@ -145,29 +145,29 @@ await flush();
 const statusCall = pending.shift();
 assert.deepEqual(statusCall.args, ["roadmap", "plan-send", "--status", "--json"]);
 statusCall.resolve({ code: 0, stdout: JSON.stringify([{
-  folder: "/proj-a", version: "1.1.0", status: "sending", name: "Eri", command: "/plan-version 1.1.0", startedAt,
+  folder: "/proj-a", version: "1.1.0", status: "sending", name: "Alpha", command: "/plan-version 1.1.0", startedAt,
 }]) });
 await flush();
 assert.equal(reloadedPlanState("/proj-a", v1), "sending", "reloaded SendWatch must hydrate sending state");
 note = reloadedNoteOf("/proj-a", v1);
-assert.ok(note && note.waits && note.canCancel && note.text.includes("Waiting behind unsent text in Eri's chat"), "expected hold hint after 2s: " + JSON.stringify(note));
+assert.ok(note && note.waits && note.canCancel && note.text.includes("Waiting behind unsent text in Alpha's chat"), "expected hold hint after 2s: " + JSON.stringify(note));
 
 // Status reports sent: note updates to Sent and planState clears.
 watcher.tick(cx);
 await flush();
 pending.shift().resolve({ code: 0, stdout: JSON.stringify([{
-  folder: "/proj-a", version: "1.1.0", status: "sent", name: "Eri", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now(),
+  folder: "/proj-a", version: "1.1.0", status: "sent", name: "Alpha", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now(),
 }]) });
 await flush();
 assert.equal(reloadedPlanState("/proj-a", v1), null);
 note = reloadedNoteOf("/proj-a", v1);
-assert.ok(note && !note.err && !note.waits && note.text.includes("Sent /plan-version 1.1.0 to Eri"), "expected Sent note: " + JSON.stringify(note));
+assert.ok(note && !note.err && !note.waits && note.text.includes("Sent /plan-version 1.1.0 to Alpha"), "expected Sent note: " + JSON.stringify(note));
 
 // Status reports failed: note updates with failure reason.
 watcher.tick(cx);
 await flush();
 pending.shift().resolve({ code: 0, stdout: JSON.stringify([{
-  folder: "/proj-a", version: "1.1.0", status: "failed", name: "Eri", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now(), error: "Not sent: draft held too long",
+  folder: "/proj-a", version: "1.1.0", status: "failed", name: "Alpha", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now(), error: "Not sent: draft held too long",
 }]) });
 await flush();
 note = reloadedNoteOf("/proj-a", v1);

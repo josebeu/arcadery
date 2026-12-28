@@ -72,7 +72,7 @@
 
   <!-- Wordmark and tagline -->
   <text x="172" y="106" font-family="Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="48" font-weight="800" fill="#062228">Arcadery<tspan fill="#00552a">.</tspan></text>
-  <text x="172" y="138" font-family="Atkinson Hyperlegible, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" font-weight="400" fill="#1f3a41">Herdr on steroids — an opinionated Oh My Herdr for spec-driven software and AI engineering.</text>
+  <text x="172" y="138" font-family="Atkinson Hyperlegible, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" font-weight="400" fill="#1f3a41">Spec-driven software and AI engineering workspace built on Herdr.</text>
 
   <!-- Capability pills -->
   <rect x="172" y="160" width="136" height="28" rx="6" fill="#d4e0d6" stroke="#8cabb2"/>
@@ -85,9 +85,9 @@
   <text x="480" y="179" font-family="DM Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#062228">BYO skills</text>
 
   <rect x="598" y="160" width="144" height="28" rx="6" fill="#a0d6b8" stroke="#00552a"/>
-  <text x="614" y="179" font-family="DM Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#062228">Umbra 2.1.1</text>
+  <text x="614" y="179" font-family="DM Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#062228">SemVer &amp; Jira</text>
 
-  <!-- Flat Umbra LifecycleRail (7 stages split by crisp hairlines) -->
+  <!-- Flat LifecycleRail (7 stages split by crisp hairlines) -->
   <g font-family="DM Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
     <rect x="25" y="227" width="152" height="68" fill="#e6ede7"/>
     <rect x="25" y="227" width="152" height="2" fill="#1a5408"/>

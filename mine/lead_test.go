@@ -9,7 +9,7 @@ import (
 
 func TestLead(t *testing.T) {
 	root := t.TempDir()
-	home := filepath.Join(root, "leads", "eri")
+	home := filepath.Join(root, "leads", "alpha")
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func TestLead(t *testing.T) {
 	if err != nil || !strings.HasPrefix(p, "rules\n\nrole\n\nfacts\n\n") {
 		t.Fatal(p, err)
 	}
-	l := lead{Name: "Eri", Model: "m", Effort: "high"}
+	l := lead{Name: "Alpha", Model: "m", Effort: "high"}
 	a1, err := leadArgs(l, "x", true, home, p)
 	if err != nil {
 		t.Fatal(err)

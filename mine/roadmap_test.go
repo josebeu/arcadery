@@ -624,7 +624,7 @@ func TestRoadmapPlanSend(t *testing.T) {
 	// Start worker asynchronously in-process via runPlanSendWorker (matching detached --worker).
 	done := make(chan error, 1)
 	go func() {
-		done <- runPlanSendWorker(dir, "1.1.0", "t1", "/plan-version 1.1.0", "Eri", time.Now())
+		done <- runPlanSendWorker(dir, "1.1.0", "t1", "/plan-version 1.1.0", "Alpha", time.Now())
 	}()
 
 	// Wait until fake hc is running and state file is written.
@@ -668,7 +668,7 @@ func TestRoadmapPlanSend(t *testing.T) {
 	if err := os.Chmod(filepath.Join(binDir, "hc"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_ = runPlanSendWorker(dir, "1.1.0", "t1", "/plan-version 1.1.0", "Eri", time.Now())
+	_ = runPlanSendWorker(dir, "1.1.0", "t1", "/plan-version 1.1.0", "Alpha", time.Now())
 	if readRoadmap(t, dir).objects("versions")[1].text("planning") != "" {
 		t.Error("planning should not be set when hc send failed")
 	}
@@ -689,7 +689,7 @@ func TestRoadmapPlanSend(t *testing.T) {
 		Version:   "1.1.0",
 		Terminal:  "t1",
 		Command:   "/plan-version 1.1.0",
-		Name:      "Eri",
+		Name:      "Alpha",
 		Status:    "sending",
 		PID:       sleepCmd.Process.Pid,
 		StartedAt: time.Now().UnixMilli(),

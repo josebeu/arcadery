@@ -97,8 +97,8 @@ func TestListLeadsAndAsks(t *testing.T) {
 		t.Fatalf("empty leads = %q, want []", leadsBuf.String())
 	}
 
-	writeFile(t, filepath.Join(app, "mine", "leads", "eri", "lead.json"), `{"name":"Eri","folder":"/proj/eri"}`)
-	writeFile(t, filepath.Join(app, "mine", "leads", "urba", "lead.json"), `{"name":"Urba","folder":"/proj/urba"}`)
+	writeFile(t, filepath.Join(app, "mine", "leads", "alpha", "lead.json"), `{"name":"Alpha","folder":"/proj/alpha"}`)
+	writeFile(t, filepath.Join(app, "mine", "leads", "beta", "lead.json"), `{"name":"Beta","folder":"/proj/beta"}`)
 	writeFile(t, filepath.Join(app, "mine", "leads", "broken", "lead.json"), `{invalid`)
 
 	leadsBuf.Reset()
@@ -109,7 +109,7 @@ func TestListLeadsAndAsks(t *testing.T) {
 	if err := json.Unmarshal(leadsBuf.Bytes(), &leads); err != nil {
 		t.Fatalf("invalid leads json: %v (%s)", err, leadsBuf.String())
 	}
-	if len(leads) != 2 || leads[0]["id"] != "eri" || leads[1]["id"] != "urba" {
+	if len(leads) != 2 || leads[0]["id"] != "alpha" || leads[1]["id"] != "beta" {
 		t.Fatalf("leads = %+v", leads)
 	}
 

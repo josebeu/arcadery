@@ -65,14 +65,14 @@ func TestCleanExportAndCheck(t *testing.T) {
 	}
 	// Personal data and Herdr-shipped files are absent.
 	for _, mustNotExist := range []string{
-		"mine/leads/eri/MEMORY.md",
-		"mine/leads/urba/lead.json",
-		"mine/leads/glub/lead.json",
+		"mine/leads/alpha/MEMORY.md",
+		"mine/leads/beta/lead.json",
+		"mine/leads/gamma/lead.json",
 		"mine/pan/HANDOFF.md",
 		"mine/pan/roadmap.json",
 		"mine/pan/.claude/settings.json",
 		"AGENTS.local.md",
-		"mods/arcadery/leads/eri/idle.svg",
+		"mods/arcadery/leads/alpha/idle.svg",
 		"frame/welcome/main.js",
 		"icons/claude.svg",
 		"AGENTS.md",
@@ -111,7 +111,7 @@ func TestCleanExportAndCheck(t *testing.T) {
 	addAndStage("mine/leak.txt", "line1\npath=/Users/jdoe/secret\n")
 	addAndStage("docs/leak.md", "line1\npath=/Users/jdoe/secret\n")
 	addAndStage("docs/media/leak.svg", "<svg><text>/Users/jdoe/secret</text></svg>\n")
-	addAndStage("mine/leads/eri/MEMORY.md", "private\n")
+	addAndStage("mine/leads/alpha/MEMORY.md", "private\n")
 	addAndStage("AGENTS.local.md", "local notes\n")
 	addAndStage("frame/welcome/main.js", "herdr\n")
 	addAndStage("gpui-kit.d.ts", "types\n")
@@ -125,7 +125,7 @@ func TestCleanExportAndCheck(t *testing.T) {
 		"mine/leak.txt:2:",
 		"docs/leak.md:2:",
 		"docs/media/leak.svg:1:",
-		"mine/leads/eri/MEMORY.md",
+		"mine/leads/alpha/MEMORY.md",
 		"AGENTS.local.md",
 		"frame/welcome/main.js",
 		"gpui-kit.d.ts",
