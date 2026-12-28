@@ -34,6 +34,12 @@ Text people see, added or changed: one reviewer runs the `humanizer` skill on it
 **Truth** (content, search, analysis). Does each claim follow from its source? Right date, place and version?
 What does it say when it doesn't know?
 
+**Links and references** (docs, README, markdown, HTML/SVG, UI links, external URLs). Does every relative
+file, image, and anchor link resolve to a tracked target, with no stale or renamed paths? Does every added
+or changed external URL reach the real destination (no 404s, typos in org/repo names, or wrong domains)?
+Verify live or via web search when available; if the sandbox blocks network access, cross-check against
+canonical repo files and report unchecked external URLs explicitly rather than passing them silently.
+
 **Speed and reliability** (queries, loops, outside services, background work). What grows with use? What has no
 time limit? What repeats an action when it retries?
 

@@ -28,6 +28,7 @@ var cleanIncludedRoots = []string{
 	"CLA.md",
 	"THIRD-PARTY-NOTICES.txt",
 	"README.md",
+	"CHANGELOG.md",
 	".gitignore",
 	"keys.json",
 	"settings.json",
@@ -65,11 +66,7 @@ func isPersonalPath(rel string) bool {
 		return true
 	}
 	if strings.HasPrefix(rel, "mods/arcadery/leads/") {
-		// Allow draw.py generator script, exclude personal lead avatars (eri, urba, glub).
-		rest := strings.TrimPrefix(rel, "mods/arcadery/leads/")
-		if strings.Contains(rest, "/") {
-			return true
-		}
+		return true
 	}
 	if strings.HasPrefix(rel, "mine/pan/") {
 		rest := strings.TrimPrefix(rel, "mine/pan/")
@@ -102,6 +99,7 @@ func shouldIncludeInCleanExport(rel string) bool {
 	}
 	for _, prefix := range []string{
 		"backgrounds/",
+		"docs/",
 		"mods/arcadery/",
 		"mods/arcadery-sidebar/",
 		"mods/arcadery-dialog/",

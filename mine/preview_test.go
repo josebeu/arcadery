@@ -222,3 +222,65 @@ func TestPreviewAcceptsJiraKeys(t *testing.T) {
 		t.Fatalf("previewRunFile rejected Jira key: ver=%q err=%v out=%s", ver, err, out)
 	}
 }
+
+func TestPreviewAsksAndDecide(t *testing.T) {
+	good := t.TempDir()
+	os.MkdirAll(filepath.Join(good, "mods", "arcadery"), 0o755)
+	asksFile := filepath.Join(t.TempDir(), "asks.json")
+
+	a, err := previewArgs([]string{good, "--panel", "overview", "--asks", asksFile, "--do", "decide demo-ask"})
+	if err != nil || a.asks != asksFile || len(a.do) != 1 || a.do[0][0] != "decide" || a.do[0][1] != "demo-ask" {
+		t.Fatalf("previewArgs rejected --asks / decide: err=%v a=%+v", err, a)
+	}
+	for _, bad := range [][]string{
+		{good, "--panel", "roadmap", "--do", "decide"},
+		{good, "--panel", "roadmap", "--do", "decide ../escape"},
+		{good, "--panel", "roadmap", "--asks"},
+	} {
+		if _, err := previewArgs(bad); err == nil {
+			t.Errorf("previewArgs(%v) accepted, want error", bad)
+		}
+	}
+
+	// Single ask object: defaults lead to "pan" and fills asked timestamp.
+	single := `{"id":"demo-1","version":"1.1.0","questions":[{"text":"Pick one?","options":[{"label":"A","best":true},{"label":"B"}]}]}`
+	list, err := previewAsksFile([]byte(single))
+	if err != nil || len(list) != 1 || list[0].ID != "demo-1" || list[0].Lead != "pan" || list[0].Asked.IsZero() {
+		t.Fatalf("single ask parse failed: err=%v list=%+v", err, list)
+	}
+
+	// Array of asks.
+	multi := `[{"id":"a1","questions":[{"text":"Q1","options":[{"label":"Yes"},{"label":"No"}]}]},{"id":"a2","lead":"pan","questions":[{"text":"Q2","options":[{"label":"X"},{"label":"Y"}]}]}]`
+	list, err = previewAsksFile([]byte(multi))
+	if err != nil || len(list) != 2 || list[0].ID != "a1" || list[1].ID != "a2" {
+		t.Fatalf("array ask parse failed: err=%v list=%+v", err, list)
+	}
+
+	// Invalid asks are rejected.
+	for _, bad := range []string{
+		`{`,
+		`[]`,
+		`{"id":"../bad","questions":[{"text":"Q","options":[{"label":"A"},{"label":"B"}]}]}`,
+		`{"id":"","questions":[{"text":"Q","options":[{"label":"A"},{"label":"B"}]}]}`,
+		`{"id":"empty-q","questions":[]}`,
+	} {
+		if _, err := previewAsksFile([]byte(bad)); err == nil {
+			t.Errorf("previewAsksFile(%s) accepted, want error", bad)
+		}
+	}
+
+	// seedAsks writes normalized JSON files under <app>/mine/asks/<id>.json.
+	writeFile(t, asksFile, single)
+	p := &preview{app: t.TempDir()}
+	if err := p.seedAsks(asksFile); err != nil {
+		t.Fatalf("seedAsks failed: %v", err)
+	}
+	gotRaw, err := os.ReadFile(filepath.Join(p.app, "mine", "asks", "demo-1.json"))
+	if err != nil {
+		t.Fatalf("expected seeded ask file: %v", err)
+	}
+	var seeded ask
+	if err := json.Unmarshal(gotRaw, &seeded); err != nil || seeded.ID != "demo-1" || seeded.Lead != "pan" || seeded.Asked.IsZero() {
+		t.Fatalf("bad seeded ask json: err=%v ask=%+v", err, seeded)
+	}
+}

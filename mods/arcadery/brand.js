@@ -13,25 +13,29 @@ const NAME = "Arcadery";
 const VERSION_KEY = "mine.version";
 let versionLoading = false;
 
-// Reads the deterministic compiled build version from `arcadery version` once and caches it in shared state.
+// Refreshes the compiled build version from `arcadery version` into shared state when changed.
+export function refreshBuildVersion(cx) {
+  if (checking() || versionLoading || !cx) return;
+  versionLoading = true;
+  cx.spawn(async (cx) => {
+    try {
+      const r = await exec(helper(), ["version"]).catch(() => null);
+      const ver = r && !r.code ? (r.stdout || "").trim() : "";
+      if (ver && ver !== shared(VERSION_KEY)) {
+        setShared(VERSION_KEY, ver);
+        cx.notify();
+      }
+    } finally {
+      versionLoading = false;
+    }
+  });
+}
+
+// Reads the compiled build version from shared state, triggering an initial fetch if unset.
 export function buildVersion(cx) {
   const cached = shared(VERSION_KEY);
   if (typeof cached === "string" && cached.length > 0) return cached;
-  if (!checking() && !versionLoading && cx) {
-    versionLoading = true;
-    cx.spawn(async (cx) => {
-      try {
-        const r = await exec(helper(), ["version"]).catch(() => null);
-        const ver = r && !r.code ? (r.stdout || "").trim() : "";
-        if (ver) {
-          setShared(VERSION_KEY, ver);
-          cx.notify();
-        }
-      } finally {
-        versionLoading = false;
-      }
-    });
-  }
+  refreshBuildVersion(cx);
   return "dev";
 }
 
@@ -40,7 +44,8 @@ export default class Brand {
     this.panels = new Panels();
     if (!checking()) {
       setWindowTitle(NAME);
-      buildVersion(cx);
+      refreshBuildVersion(cx);
+      cx.timer.every(60_000, (cx) => { if (window()?.visible) refreshBuildVersion(cx); });
     }
   }
 

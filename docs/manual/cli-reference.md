@@ -1,0 +1,62 @@
+# CLI Reference
+
+Arcadery's native Go CLI lives at `mine/bin/arcadery` (shown below as `arcadery`). All commands use the Go standard library only and operate atomically on JSON files.
+
+## Setup & Harness Wiring
+
+- `arcadery init [--json]` — Idempotently scaffold `mine/pan/ROLE.md`, `mine/pan/roadmap.json`, and `mine/leads/` from neutral starter templates without overwriting existing files or creating symlinks.
+- `arcadery setup-status [--json]` — Report first-run setup state (`needsSetup`, `leadsCount`, `panReady`).
+- `arcadery connect` — Configure Claude Code and Antigravity status lines (preserving and forwarding Claude Code's prior status line) and copy managed skills into `~/.claude/skills` tracked by `mine/skills-manifest.json` without touching existing user/company skills.
+- `arcadery disconnect` — Restore prior status lines and remove only manifest-tracked managed skill copies.
+- `arcadery version` — Print the compiled Arcadery build version (embedded via `-ldflags`, or `dev` on untagged builds).
+
+## Pan, Shepherds & Harness Switching
+
+- `arcadery pan` — Start Pan's persistent terminal session unless already running.
+- `arcadery lead <name>` — Run a configured project shepherd (`mine/leads/<name>/`).
+- `arcadery lead add <id> --project <p> --folder <dir> [--name <n>] [--kind semver|jira] [--mcp none|keep|<path>] [--model <m>] [--effort <e>] [--json]` — Scaffold a new project shepherd (`lead.json`, `ROLE.md`, `MEMORY.md`) and starter `roadmap.json` (if absent) with zero symlinks.
+- `arcadery on <claude|agy|codex|grok|opencode>` — Switch Pan and all shepherds together to the chosen harness, carrying cross-harness history along via `LAST.md`.
+
+## Roadmaps & Versions
+
+Run inside a project folder or pass `--folder <path>`:
+
+- `arcadery roadmap check` — Validate `roadmap.json` syntax, statuses, dependencies, and Jira/SemVer rules.
+- `arcadery roadmap order` — Show cross-version dependencies derived from `after` and overlapping `touches`.
+- `arcadery roadmap show <spec|version>` — Print one spec or an entire version without opening the full file.
+- `arcadery roadmap draft "<title>" [--why <text>] [--version <v>]` — Add an idea as a draft spec.
+- `arcadery roadmap move <spec> <version>` — Move a spec to another version and increment its deferral counter.
+- `arcadery roadmap planning <version> [--over]` — Mark (or clear) a version as actively being planned.
+- `arcadery roadmap plan-send <version> --terminal <t> --command <cmd> [--name <n>]` — Send `/plan-version` via a detached worker (`--status [--json]`, `--cancel`).
+- `arcadery roadmap ready <version>` — Validate RFC 2119 requirements, `GIVEN`/`WHEN`/`THEN` proofs, Definition of Done, `solution`, `risk`, and `touches`, then mark the version ready to start.
+- `arcadery roadmap stage <version> <build|review|test|ship|live|retro|done|plan> [...]` — Advance or loop back a version's lifecycle stage (`--way flock|solo`, `--commit <sha>`, `--why <text>`, `--again`, `--pr <url>`, `--session <id>`).
+- `arcadery roadmap rollback <version> --why <text> [--again]` — Roll back a `live`, `retro`, or `current` release back to `build`.
+- `arcadery roadmap worked <version> --session <id>|--mark "<text>" --skill <s> --model <m> [--harness <h>] [--reviewer <id>] [--verdict "<word> <sha>"] [--mode code]` — Record session provenance, verdict, and token totals on the current stage.
+- `arcadery roadmap takeover <version>` — Hand over a failed Pipeline run to Single-Harness (`solo`) once.
+- `arcadery roadmap waiting <version> "<reason>"` — Flag a version as waiting on a human action.
+- `arcadery roadmap harness [<step> <agent|default>]` — Inspect or configure per-step harness routing.
+- `arcadery roadmap answer <version> <go|stop> "<text>"` — Answer a running Pipeline checkpoint.
+- `arcadery roadmap tokens` — Backfill missing step token counts from harness transcripts.
+
+## Per-Step Skill Config, Audit & Auto-map
+
+- `arcadery steps <list|get|set|reset|audit|risks|ack> [--folder <dir>] [--json]` — Inspect and configure per-project workflow steps (`--scope repo|local`), run experimental Skill Audit, list Start risk warnings, and record/clear config-hash-keyed acknowledgments (`steps ack --folder <f> --step <s> --risk <id> --hash <sha> [--unack]`).
+- `arcadery automap-run --folder <f> [--no-preview] [--scope repo|local] [--harness <h>] [--state <file>] [--json]` — Run the bounded 5-pass (2 consecutive clean passes) skill auto-mapping and guardrail hardening loop.
+- `arcadery automap-cancel --folder <f> [--json]` — Abort an active Auto-map run and roll back uncommitted temporary changes.
+
+## Delivery Modes, Pipeline & Flow
+
+- `arcadery mode [barrage|pipeline|flock|multi-harness|solo|single-harness]` — Print or set the global delivery mode (`mine/mode`).
+- `arcadery mode labels [--json]` — Print effective UI display names, defaults, and custom flags.
+- `arcadery mode label <barrage|flock|solo> <new-label> | --reset | --reset-all [--json]` — Customize or reset UI mode display names in `mine/pan/config.json`.
+- `arcadery workflow <version> [--folder <project>]` — Start or continue a Pipeline (`barrage`) run (`workflow status`, `workflow stop <v>`, `workflow dismiss <v>`).
+- `arcadery flow` — Print live pipeline stage routing, harnesses, models, effort levels, and isolation rules.
+
+## Decisions, Visibility & Utilities
+
+- `arcadery ask "<question>" [--why "<context>"] [--many] [--version <v>] --best "<opt>: <detail>" --option "<opt>: <detail>" [--and "..."]` — Present 1–4 structured multiple-choice questions to the user in Arcadery (`ask --list`, `ask --drop <id>`).
+- `arcadery prompts [--days N] [--fresh]` — Report 7-day average/median prompt size and cache-hit percentage per harness as JSON.
+- `arcadery preview <checkout> --panel <roadmap|delivery|overview> [--width <px>] [--do "<action>"]... [--shot <file.png>] [--roadmap <file>] [--run <file> [--alive]] [--mode <way>] [--keep]` — Open an isolated preview window against a checkout and capture screenshots without affecting live sessions.
+- `arcadery open <https://...> | --app <name>` — Open an `http(s)` URL (or macOS application).
+- `arcadery export-clean <dir>` — Build a standalone clean git repository free of personal state, lead data, and Herdr-shipped files.
+- `arcadery check-clean [dir]` — Verify tracked files contain required legal notices and zero private home paths, personal lead/runtime files, secrets, or Herdr-shipped files.
