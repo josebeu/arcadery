@@ -26,10 +26,11 @@ import (
 // a shepherd of its own, and all of it is gone at the end.
 
 const previewUsage = `usage: arcadery preview <checkout> --panel roadmap|delivery|overview [--width <px>] [--do "<action>"]... [--shot <file.png>]
-                       [--roadmap <file>] [--run <file> [--alive]] [--mode barrage|flock|solo] [--keep]
+                       [--roadmap <file>] [--run <file> [--alive]] [--asks <file>] [--mode barrage|flock|solo] [--keep]
   opens a second window with that checkout's panel, on a made-up project or a copy of --roadmap, does the actions
   in order and saves a picture after each (file-1.png, file-2.png), or one alone when there is one or none
   --run      a run file (as in ~/.cache/mine/runs) of the project shown; with --alive its runner is a stand-in that can be stopped
+  --asks     a JSON file (single ask or array of asks) seeded into the preview's mine/asks before opening
   --mode     the person's mode there; without it none is set
   --keep     leaves the window open, and prints the command that ends it
 actions:
@@ -46,6 +47,7 @@ actions:
   wizard               open Setup Wizard dialog
   automap              open Auto-map disclosure dialog
   modes                open Mode Labels settings dialog
+  decide <id>          open Ask decision overlay for a seeded ask id
   closeDialog          close the active Arcadery dialog
   wait <seconds>
   hold <seconds>       the next message to the shepherd, or saving the mode, takes so long
@@ -68,11 +70,13 @@ const (
 )
 
 type previewAsked struct {
-	checkout, panel, shot, roadmap, run, mode string
-	width                                     int
-	alive, keep                               bool
-	do                                        [][]string
+	checkout, panel, shot, roadmap, run, asks, mode string
+	width                                           int
+	alive, keep                                     bool
+	do                                              [][]string
 }
+
+var previewAskIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func previewRun(args []string) error {
 	a, err := previewArgs(args)
@@ -98,6 +102,7 @@ var previewActions = map[string]func(arg string) bool{
 	"wizard":      func(x string) bool { return x == "" },
 	"automap":     func(x string) bool { return x == "" },
 	"modes":       func(x string) bool { return x == "" },
+	"decide":      func(x string) bool { return previewAskIDRe.MatchString(x) },
 	"closeDialog": func(x string) bool { return x == "" },
 	"wait":        isSeconds,
 	"hold":        isSeconds,
@@ -139,6 +144,8 @@ func previewArgs(args []string) (previewAsked, error) {
 			a.roadmap = x
 		case "run":
 			a.run = x
+		case "asks":
+			a.asks = x
 		case "mode":
 			if wayNames[x] == "" {
 				return a, fmt.Errorf("--mode %s: it is barrage, flock or solo", x)
@@ -419,6 +426,11 @@ func (p *preview) prepare(ctx context.Context, a previewAsked) error {
 			return err
 		}
 	}
+	if a.asks != "" {
+		if err := p.seedAsks(a.asks); err != nil {
+			return err
+		}
+	}
 	// Without this the app greets a new home, over everything.
 	if err := p.write("shared.json", `{"frame.welcomed":"finished"}`, 0o600); err != nil {
 		return err
@@ -549,6 +561,68 @@ func previewRunFile(text []byte, folder string, pid int, began string) (out []by
 	r["folder"], r["pid"], r["began"] = folder, pid, began
 	out, err = json.MarshalIndent(r, "", "  ")
 	return out, version, err
+}
+
+func previewAsksFile(text []byte) ([]ask, error) {
+	trimmed := strings.TrimSpace(string(text))
+	if trimmed == "" {
+		return nil, errors.New("asks file is empty")
+	}
+	var list []ask
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal([]byte(trimmed), &list); err != nil {
+			return nil, err
+		}
+	} else {
+		var one ask
+		if err := json.Unmarshal([]byte(trimmed), &one); err != nil {
+			return nil, err
+		}
+		list = []ask{one}
+	}
+	if len(list) == 0 {
+		return nil, errors.New("asks file has no asks")
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	for i := range list {
+		if !previewAskIDRe.MatchString(list[i].ID) {
+			return nil, fmt.Errorf("invalid ask id %q", list[i].ID)
+		}
+		if len(list[i].Questions) == 0 {
+			return nil, fmt.Errorf("ask %q has no questions", list[i].ID)
+		}
+		if strings.TrimSpace(list[i].Lead) == "" {
+			list[i].Lead = "pan"
+		}
+		if list[i].Asked.IsZero() {
+			list[i].Asked = now
+		}
+	}
+	return list, nil
+}
+
+func (p *preview) seedAsks(path string) error {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	list, err := previewAsksFile(text)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for _, a := range list {
+		if a.Folder == "" {
+			a.Folder = p.project()
+		}
+		out, err := json.MarshalIndent(a, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := p.write(filepath.Join("mine", "asks", a.ID+".json"), string(out), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // previewLayout is Arcadery's own layout with only what is looked at: Delivery and the Roadmap panel side by

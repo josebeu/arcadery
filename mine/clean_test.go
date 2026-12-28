@@ -30,6 +30,8 @@ func TestCleanExportAndCheck(t *testing.T) {
 		"TRADEMARKS.md",
 		"CLA.md",
 		"THIRD-PARTY-NOTICES.txt",
+		"CHANGELOG.md",
+		"docs/README.md",
 		"mine/templates/ROLE.md",
 		"mine/templates/shepherd-ROLE.md",
 		"mine/templates/lead.json",
@@ -69,6 +71,7 @@ func TestCleanExportAndCheck(t *testing.T) {
 		"mine/pan/HANDOFF.md",
 		"mine/pan/roadmap.json",
 		"mine/pan/.claude/settings.json",
+		"AGENTS.local.md",
 		"mods/arcadery/leads/eri/idle.svg",
 		"frame/welcome/main.js",
 		"icons/claude.svg",
@@ -106,7 +109,10 @@ func TestCleanExportAndCheck(t *testing.T) {
 		}
 	}
 	addAndStage("mine/leak.txt", "line1\npath=/Users/jdoe/secret\n")
+	addAndStage("docs/leak.md", "line1\npath=/Users/jdoe/secret\n")
+	addAndStage("docs/media/leak.svg", "<svg><text>/Users/jdoe/secret</text></svg>\n")
 	addAndStage("mine/leads/eri/MEMORY.md", "private\n")
+	addAndStage("AGENTS.local.md", "local notes\n")
 	addAndStage("frame/welcome/main.js", "herdr\n")
 	addAndStage("gpui-kit.d.ts", "types\n")
 
@@ -117,7 +123,10 @@ func TestCleanExportAndCheck(t *testing.T) {
 	joined := strings.Join(issues, "\n")
 	for _, want := range []string{
 		"mine/leak.txt:2:",
+		"docs/leak.md:2:",
+		"docs/media/leak.svg:1:",
 		"mine/leads/eri/MEMORY.md",
+		"AGENTS.local.md",
 		"frame/welcome/main.js",
 		"gpui-kit.d.ts",
 	} {

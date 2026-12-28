@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="390" viewBox="0 0 1120 390" fill="none">
+  <rect x="0.5" y="0.5" width="1119" height="389" rx="14" fill="#090b0a" stroke="#2b2d2c"/>
+
+  <!-- Section header -->
+  <text x="36" y="42" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#f2ede5">Orchestration Architecture &amp; Gated Delivery Loop</text>
+  <text x="36" y="64" font-family="Atkinson Hyperlegible, -apple-system, sans-serif" font-size="13" fill="#b3aaa0">Deterministic Go gates paired with native GPUI views and harness-agnostic execution.</text>
+
+  <!-- Row 1: Control plane (Pan -> Shepherds -> 3 Modes) -->
+  <rect x="36" y="86" width="230" height="96" rx="10" fill="#111312" stroke="#20b67e"/>
+  <text x="56" y="114" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f2ede5">Pan</text>
+  <text x="56" y="135" font-family="Atkinson Hyperlegible, -apple-system, sans-serif" font-size="12" fill="#b3aaa0">Head of Arcadery (mine/pan)</text>
+  <text x="56" y="154" font-family="DM Mono, ui-monospace, monospace" font-size="11" fill="#20b67e">Setup Wizard · Auto-map · Guard</text>
+
+  <line x1="266" y1="134" x2="306" y2="134" stroke="#20b67e" stroke-width="1.5"/>
+  <polygon points="306,134 298,129 298,139" fill="#20b67e"/>
+
+  <rect x="308" y="86" width="250" height="96" rx="10" fill="#111312" stroke="#2b2d2c"/>
+  <text x="328" y="114" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f2ede5">Project Shepherds</text>
+  <text x="328" y="135" font-family="Atkinson Hyperlegible, -apple-system, sans-serif" font-size="12" fill="#b3aaa0">One orchestrator per repository</text>
+  <text x="328" y="154" font-family="DM Mono, ui-monospace, monospace" font-size="11" fill="#6a9ed4">Plan · Asks · Merge · Live · Retro</text>
+
+  <line x1="558" y1="134" x2="598" y2="134" stroke="#6a9ed4" stroke-width="1.5"/>
+  <polygon points="598,134 590,129 590,139" fill="#6a9ed4"/>
+
+  <rect x="600" y="86" width="484" height="96" rx="10" fill="#111312" stroke="#2b2d2c"/>
+  <text x="620" y="111" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#f2ede5">Delivery Modes (customizable UI labels)</text>
+  <rect x="620" y="124" width="144" height="44" rx="6" fill="#1b1d1c" stroke="#20b67e"/>
+  <text x="630" y="143" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#f2ede5">Pipeline</text>
+  <text x="630" y="159" font-family="DM Mono, ui-monospace, monospace" font-size="9.5" fill="#9e9488">Go runner · worktrees</text>
+
+  <rect x="772" y="124" width="144" height="44" rx="6" fill="#1b1d1c" stroke="#2b2d2c"/>
+  <text x="782" y="143" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#f2ede5">Multi-Harness</text>
+  <text x="782" y="159" font-family="DM Mono, ui-monospace, monospace" font-size="9.5" fill="#9e9488">Session per step</text>
+
+  <rect x="924" y="124" width="144" height="44" rx="6" fill="#1b1d1c" stroke="#2b2d2c"/>
+  <text x="934" y="143" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#f2ede5">Single-Harness</text>
+  <text x="934" y="159" font-family="DM Mono, ui-monospace, monospace" font-size="9.5" fill="#9e9488">1 harness · subagents</text>
+
+  <!-- Connector down to stage bar -->
+  <line x1="842" y1="182" x2="842" y2="216" stroke="#2b2d2c" stroke-width="1.5"/>
+
+  <!-- Row 2: 7 gated stages -->
+  <g font-family="DM Mono, ui-monospace, monospace">
+    <rect x="36" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#7fba8a"/>
+    <text x="50" y="241" font-size="11" fill="#7fba8a">01</text>
+    <text x="72" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Plan</text>
+    <text x="50" y="262" font-size="10.5" fill="#b3aaa0">Groom + Challenge</text>
+    <text x="50" y="278" font-size="10" fill="#9e9488">Ready gate</text>
+
+    <line x1="172" y1="254" x2="188" y2="254" stroke="#2b2d2c" stroke-width="1.5"/>
+
+    <rect x="188" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#6a9ed4"/>
+    <text x="202" y="241" font-size="11" fill="#6a9ed4">02</text>
+    <text x="224" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Build</text>
+    <text x="202" y="262" font-size="10.5" fill="#b3aaa0">Test-first TDD</text>
+    <text x="202" y="278" font-size="10" fill="#9e9488">Isolated worktree</text>
+
+    <line x1="324" y1="254" x2="340" y2="254" stroke="#2b2d2c" stroke-width="1.5"/>
+
+    <rect x="340" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#6a9ed4"/>
+    <text x="354" y="241" font-size="11" fill="#6a9ed4">03</text>
+    <text x="376" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Review</text>
+    <text x="354" y="262" font-size="10.5" fill="#b3aaa0">Fresh reviewer</text>
+    <text x="354" y="278" font-size="10" fill="#9e9488">Angles + Disprover</text>
+
+    <line x1="476" y1="254" x2="492" y2="254" stroke="#2b2d2c" stroke-width="1.5"/>
+
+    <rect x="492" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#20b67e"/>
+    <text x="506" y="241" font-size="11" fill="#20b67e">04</text>
+    <text x="528" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Test</text>
+    <text x="506" y="262" font-size="10.5" fill="#b3aaa0">Test as user</text>
+    <text x="506" y="278" font-size="10" fill="#9e9488">Same commit</text>
+
+    <line x1="628" y1="254" x2="644" y2="254" stroke="#2b2d2c" stroke-width="1.5"/>
+
+    <rect x="644" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#d7b36a"/>
+    <text x="658" y="241" font-size="11" fill="#d7b36a">05</text>
+    <text x="680" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Ship</text>
+    <text x="658" y="262" font-size="10.5" fill="#b3aaa0">Merge + Tag / PR</text>
+    <text x="658" y="278" font-size="10" fill="#9e9488">CHANGELOG gate</text>
+
+    <line x1="780" y1="254" x2="796" y2="254" stroke="#2b2d2c" stroke-width="1.5"/>
+
+    <rect x="796" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#7fba8a"/>
+    <text x="810" y="241" font-size="11" fill="#7fba8a">06</text>
+    <text x="832" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Live</text>
+    <text x="810" y="262" font-size="10.5" fill="#b3aaa0">Prove live</text>
+    <text x="810" y="278" font-size="10" fill="#9e9488">Auto rollback</text>
+
+    <line x1="932" y1="254" x2="948" y2="254" stroke="#2b2d2c" stroke-width="1.5"/>
+
+    <rect x="948" y="218" width="136" height="72" rx="8" fill="#111312" stroke="#2b2d2c"/>
+    <text x="962" y="241" font-size="11" fill="#9e9488">07</text>
+    <text x="984" y="241" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#f2ede5">Retro</text>
+    <text x="962" y="262" font-size="10.5" fill="#b3aaa0">Keep or drop</text>
+    <text x="962" y="278" font-size="10" fill="#9e9488">Draft next</text>
+  </g>
+
+  <!-- Loopback paths underneath -->
+  <path d="M408 290 V314 H256 V294" stroke="#d7b36a" stroke-width="1.5" fill="none"/>
+  <polygon points="256,291 251,299 261,299" fill="#d7b36a"/>
+  <path d="M560 290 V314 H408" stroke="#d7b36a" stroke-width="1.5" fill="none"/>
+  <text x="272" y="330" font-family="DM Mono, ui-monospace, monospace" font-size="10.5" fill="#d7b36a">BLOCKED / BROKEN -&gt; Build (max 3 rounds)</text>
+
+  <path d="M864 290 V346 H236 V294" stroke="#9e9488" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>
+  <polygon points="236,291 231,299 241,299" fill="#9e9488"/>
+  <text x="580" y="340" font-family="DM Mono, ui-monospace, monospace" font-size="10.5" fill="#9e9488">Live failure -&gt; Rollback -&gt; Build</text>
+  <text x="36" y="368" font-family="DM Mono, ui-monospace, monospace" font-size="11" fill="#9e9488">Harnesses: Claude Code · Antigravity · Codex · Grok Build · OpenCode   |   Original SKILL.md files never modified</text>
+</svg>

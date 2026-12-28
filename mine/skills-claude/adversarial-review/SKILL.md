@@ -14,7 +14,7 @@ For a session that did not write the code. You run the review; subagents do the 
 2. **Scale by risk.**
    - **Small risk** (all specs `risk: "small"`, diff under ~100 changed lines, no auth/security/DB/migration changes):
      run **1 fresh reviewer** on Sonnet covering spec correctness, regression, proof,
-     hardcoded placeholders, and visible UI/FOUC defects in one pass — skip the multi-angle fan-out and disprover
+     hardcoded placeholders, broken links/URLs, and visible UI/FOUC defects in one pass — skip the multi-angle fan-out and disprover
      to avoid 10× token overhead.
    - **Normal or high risk** (or larger / security-sensitive diffs): choose the angles from [angles.md](angles.md):
      the four fixed ones always, the others only when the change touches them. Not "just in case".

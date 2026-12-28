@@ -1,6 +1,7 @@
 // Only in a preview's copy of Arcadery (mine/preview.go), never in the app itself: does what a click on
 // the named button does, one line of the file "drive" at a time, and says through a file when it has.
 import { appHome, closeOverlay, exec, readTextFile, shared } from "herdr";
+import { decide } from "./asks.js";
 import { helper } from "./env.js";
 
 const say = (file, text) => exec(helper(), ["_preview-ready", `${appHome()}/${file}`, text]).catch(() => null);
@@ -48,6 +49,11 @@ function act(part, name, what, arg, cx) {
   if (what === "closeDialog") {
     const id = shared("mine.dialogId");
     if (id) closeOverlay(id);
+    return;
+  }
+  if (what === "decide") {
+    if (!arg) throw new Error("decide needs an ask id");
+    decide(arg);
     return;
   }
   if (what === "wizard") {
