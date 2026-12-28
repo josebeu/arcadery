@@ -1,0 +1,81 @@
+{
+  "project": "Preview",
+  "prefix": "PRE",
+  "updated": "2026-12-23",
+  "current": "1.0.0",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "name": "The First",
+      "status": "current",
+      "date": "2026-12-01",
+      "tag": "v1.0.0",
+      "goal": "It is there.",
+      "specs": [
+        {
+          "id": "PRE-001",
+          "title": "It opens",
+          "status": "complete",
+          "risk": "small",
+          "description": "Made up for a preview.",
+          "proof": "It is seen.",
+          "solution": "None.",
+          "touches": [
+            "x"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "name": "The Second",
+      "status": "planned",
+      "ready": true,
+      "date": null,
+      "tag": null,
+      "goal": "It does more.",
+      "specs": [
+        {
+          "id": "PRE-002",
+          "title": "It says hello",
+          "status": "pending",
+          "risk": "small",
+          "description": "Made up for a preview.",
+          "proof": "It is seen.",
+          "solution": "None.",
+          "touches": [
+            "x"
+          ]
+        },
+        {
+          "id": "PRE-003",
+          "title": "It remembers your name",
+          "status": "pending",
+          "risk": "small",
+          "description": "Made up for a preview.",
+          "proof": "It is seen.",
+          "solution": "None.",
+          "touches": [
+            "x"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.2.0",
+      "name": "The Third",
+      "status": "proposed",
+      "date": null,
+      "tag": null,
+      "goal": "It does even more.",
+      "specs": [
+        {
+          "id": "PRE-004",
+          "title": "It says goodbye",
+          "status": "draft",
+          "description": "Made up for a preview."
+        }
+      ]
+    }
+  ]
+}

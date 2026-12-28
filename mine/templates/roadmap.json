@@ -1,0 +1,15 @@
+{
+  "project": "Example Project",
+  "current": "0.1.0",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "name": "Initial Setup",
+      "status": "current",
+      "date": "2026-01-01",
+      "tag": "v0.1.0",
+      "goal": "Initial working baseline.",
+      "specs": []
+    }
+  ]
+}

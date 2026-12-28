@@ -1,0 +1,47 @@
+# What the running app and the helper write for themselves
+/herdr-app.sock
+/data/
+/telemetry/
+/installed.json
+/seen.json
+/shared.json
+/view.json
+/window.json
+/update-notes*
+/layouts/.state/
+
+# The helper: built from mine/*.go, and what it keeps while running
+/mine/bin/
+/mine/before-*.json
+/mine/asks/
+/mine/mode
+
+# An agent's session that is open now
+/mine/pan/LAST.md
+/mine/pan/.*
+!/mine/pan/.claude/
+/mine/pan/.claude/settings.local.json
+/mine/leads/*/LAST.md
+/mine/leads/*/.*
+
+.DS_Store
+__pycache__/
+node_modules/
+
+# Has a live login in it
+/mine/leads/**/audit-*.md
+
+# Local instance notes, Pan state, and private project leads (never tracked in public repo)
+/AGENTS.local.md
+/mine/pan/HANDOFF.md
+/mine/pan/roadmap.json
+/mine/pan/workflow-changes.md
+/mine/pan/plans/
+/mine/pan/sketches/
+/mine/leads/
+/mine/notes/
+/mods/arcadery/leads/
+
+# Herdr writes its manual here on every start. Untracked, so worktrees (Railgun sessions) do not auto-load 95 KB of it
+/AGENTS.md
+.hallmark/

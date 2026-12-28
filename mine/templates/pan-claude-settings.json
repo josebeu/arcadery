@@ -1,0 +1,19 @@
+{
+  "autoMemoryDirectory": "{{MEMORY_DIR}}",
+  "permissions": {
+    "additionalDirectories": ["{{APP_HOME}}"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{APP_HOME}}/mine/bin/arcadery\" pan-guard"
+          }
+        ]
+      }
+    ]
+  }
+}

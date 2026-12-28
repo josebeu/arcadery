@@ -1,0 +1,46 @@
+Arcadery — Third-Party Notices and Attributions
+================================================
+
+Arcadery itself (the original work by Josebeu) is licensed under the
+Elastic License 2.0 (SPDX: Elastic-2.0). See LICENSE and LICENSES/Elastic-2.0.txt.
+
+This file lists third-party open-source software and assets adapted by or
+used with Arcadery, together with their license notices.
+
+------------------------------------------------------------------------
+1. Herdr (herdr-app / herdr-core / gpui-kit)
+------------------------------------------------------------------------
+Upstream:  https://herdr.dev / https://github.com/herdrdev/herdr
+License:   Apache License 2.0 (full text in LICENSES/Apache-2.0.txt)
+
+Arcadery is built as an orchestration layer and workspace UI running on
+top of the Herdr desktop app. Clean Arcadery releases do NOT redistribute
+Herdr binaries or Herdr's shipped runtime files (frame/, icons/, *.d.ts,
+shipped layouts/themes/mods), which users obtain directly from upstream
+Herdr.
+
+Certain sidebar UI modules in Arcadery (originally under mods/mine-side/,
+renamed to mods/arcadery-sidebar/) were adapted from Herdr's shipped
+Apache-2.0 sidebar/spaces/agents mods. In accordance with Apache License
+2.0 Section 4:
+  - A full copy of Apache License 2.0 is provided in LICENSES/Apache-2.0.txt.
+  - Modified files carry prominent change notices at the top of each file.
+  - Original unmodified Herdr portions remain governed by Apache License 2.0;
+    Arcadery's original code and modifications are governed by Elastic-2.0.
+  - No Herdr trademark rights are claimed or implied.
+
+------------------------------------------------------------------------
+2. Runtime Icons & Upstream Notices
+------------------------------------------------------------------------
+At runtime, Arcadery references UI glyph icons installed locally by Herdr
+(such as Lucide icons under ISC/MIT, Simple Icons under CC0 1.0, LobeHub
+icons under MIT, and oh-my-pi under MIT). Those icon files remain part of
+the user's local Herdr installation and are governed by their respective
+upstream licenses (see Herdr's icons/LICENSES.md).
+
+------------------------------------------------------------------------
+3. Go Standard Library & Module Dependencies
+------------------------------------------------------------------------
+Arcadery's Go CLI (mine/) uses the Go standard library (BSD-3-Clause).
+Any third-party Go modules added in go.mod will be audited and listed
+automatically by the license compliance CI gate.

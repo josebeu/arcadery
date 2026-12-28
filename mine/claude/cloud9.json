@@ -1,0 +1,29 @@
+{
+  "name": "Umbra",
+  "base": "light",
+  "overrides": {
+    "clawd_body": "#006438",
+    "claude": "#006438",
+    "claudeShimmer": "#007144",
+    "promptBorder": "#006438",
+    "promptBorderShimmer": "#007144",
+    "autoAccept": "#006438",
+    "planMode": "#7a4c00",
+    "bashBorder": "#1056a3",
+    "permission": "#7a4c00",
+    "permissionShimmer": "#885900",
+    "userMessageBackground": "#b2d8c3",
+    "text": "#062228",
+    "secondaryText": "#314c53",
+    "subtle": "#3f5a61",
+    "suggestion": "#1056a3",
+    "remember": "#005f69",
+    "success": "#2a631c",
+    "warning": "#7a4c00",
+    "error": "#ac191b",
+    "diffAdded": "#bcdfbc",
+    "diffRemoved": "#edc2bd",
+    "diffAddedWord": "#8aca8b",
+    "diffRemovedWord": "#e7958e"
+  }
+}

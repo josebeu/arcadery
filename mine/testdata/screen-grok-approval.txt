@@ -1,0 +1,8 @@
+  ❯ Run this shell command exactly: node probe.js
+
+  ╭──────────────────────────────────────────────────────────────────╮
+  │ Approve running this command?                                  │
+  │ $ node probe.js                                                │
+  │                                                                │
+  │ 1. Yes, run it        2. No, skip it                           │
+  ╰──────────────────────────────────────────────────────────────────╯

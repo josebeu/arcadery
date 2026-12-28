@@ -1,0 +1,59 @@
+
+ ▐▛███▛█   Claude Code v2.1.350
+▝▜██████▀  Sonnet 5.5 with medium effort · Claude Pro
+ ▝▝   ▝▝   ~/Desktop/jackery-trial-071/probe-b-worktrees/one
+
+
+❯ <hc from="t5q">/auto-mode-setup</hc>
+
+⏺ /auto-mode-setup isn't among the skills I can run in this session, so nothing has been run or changed. If it's a built-in command in your version of Claude Code, type it on its own line at the
+  prompt.
+
+  If you want to set up auto mode by hand, I can help draft the autoMode settings, which tell it what to treat as trusted and what to block or allow. Tell me:
+
+  - Scope: just you across all projects (~/.claude/settings.json), or just you in this project (.claude/settings.local.json).
+  - Trusted places: the repos, domains, buckets or services it should treat as yours.
+  - Rules: anything it should always be allowed to do, or should never do without you asking for it.
+
+✻ Cogitated for 5s · done 9:17 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Teach auto mode about your environment?
+
+  Claude Code reads this project, your recent Claude sessions, and optionally your shell history and other repositories. Claude analyzes this data and customizes auto mode to make better decisions.
+
+    How you use Claude here     Mixed
+  ❯ Also scan shell history     on
+    Also scan your other repos  off
+
+    Continue
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

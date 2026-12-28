@@ -1,0 +1,22 @@
+
+ ▐▛███▛█   Claude Code
+  ~/project
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "fix typecheck errors"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Sonnet 5.5   medium
+  auto mode on (shift+tab to cycle)
+  status line 3
+  status line 4
+  status line 5
+  status line 6
+  status line 7
+  status line 8
+  status line 9
+  status line 10
+  status line 11
+  status line 12
+  status line 13
+  status line 14
+  status line 15

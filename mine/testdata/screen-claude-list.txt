@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.350
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Pro
+ ▝▝   ▝▝   ~/Desktop/jackery-trial-071/probe-b-worktrees/one
+
+
+❯ Reply with exactly this and nothing else, as plain text: a line "Which do you want?" then a numbered list "1. Yes,
+  continue" "2. No, stop" "3. Show details", then the line "Up/down to navigate, enter to select, esc to cancel". Do
+  not use any tool.
+
+⏺ Which do you want?
+  1. Yes, continue
+  2. No, stop
+  3. Show details
+     Up/down to navigate, enter to select, esc to cancel
+
+✻ Cogitated for 1s · done 9:18 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Haiku 5.5   medium   context 9%
+  ⏵⏵ auto mode on (shift+tab to cycle)

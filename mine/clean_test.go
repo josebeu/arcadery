@@ -1,0 +1,146 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCleanExportAndCheck(t *testing.T) {
+	repo, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "arc-clean")
+	if err := exportClean(repo, dest); err != nil {
+		t.Fatalf("exportClean failed: %v", err)
+	}
+
+	// Standalone git repo with clean history.
+	if _, err := os.Stat(filepath.Join(dest, ".git")); err != nil {
+		t.Fatalf("expected .git in clean export: %v", err)
+	}
+	// Required legal files & starter templates exist.
+	for _, mustExist := range []string{
+		"LICENSE",
+		"LICENSES/Elastic-2.0.txt",
+		"LICENSES/Apache-2.0.txt",
+		"TRADEMARKS.md",
+		"CLA.md",
+		"THIRD-PARTY-NOTICES.txt",
+		"mine/templates/ROLE.md",
+		"mine/templates/shepherd-ROLE.md",
+		"mine/templates/lead.json",
+		"mine/templates/roadmap.json",
+		"mine/templates/roadmap-jira.json",
+		"mine/templates/pan-claude-settings.json",
+		"mine/pan/ROLE.md",
+		"layouts/arcadery.json",
+		"mods/arcadery/main.js",
+		"mods/arcadery-sidebar/spaces.js",
+		"mods/arcadery-dialog/main.js",
+		"mods/arcadery-dialog/mod.json",
+	} {
+		if _, err := os.Stat(filepath.Join(dest, mustExist)); err != nil {
+			t.Errorf("missing expected file in clean export: %s", mustExist)
+		}
+	}
+	// Adapted sidebar files carry Apache-2.0 §4(b) modification header.
+	for _, f := range []string{"spaces.js", "agents.js", "sidebar.js", "menus.js", "main.js"} {
+		data, err := os.ReadFile(filepath.Join(dest, "mods", "arcadery-sidebar", f))
+		if err != nil {
+			t.Fatalf("read sidebar %s: %v", f, err)
+		}
+		head := string(data)
+		if len(head) > 300 {
+			head = head[:300]
+		}
+		if !strings.Contains(head, "Apache-2.0") || !strings.Contains(head, "Modified") {
+			t.Errorf("mods/arcadery-sidebar/%s missing Apache-2.0 §4(b) modification header", f)
+		}
+	}
+	// Personal data and Herdr-shipped files are absent.
+	for _, mustNotExist := range []string{
+		"mine/leads/eri/MEMORY.md",
+		"mine/leads/urba/lead.json",
+		"mine/leads/glub/lead.json",
+		"mine/pan/HANDOFF.md",
+		"mine/pan/roadmap.json",
+		"mine/pan/.claude/settings.json",
+		"mods/arcadery/leads/eri/idle.svg",
+		"frame/welcome/main.js",
+		"icons/claude.svg",
+		"AGENTS.md",
+		"gpui-kit.d.ts",
+		"herdr.d.ts",
+		"mods/arcadery/gpui-kit.d.ts",
+		"mods/arcadery-sidebar/gpui-kit.d.ts",
+		"mods/win98/main.js",
+		"mods/workspace-chrome/main.js",
+		"layouts/main.json",
+	} {
+		if _, err := os.Stat(filepath.Join(dest, mustNotExist)); err == nil {
+			t.Errorf("forbidden file leaked into clean export: %s", mustNotExist)
+		}
+	}
+
+	// checkClean passes on the exported repo.
+	if issues, err := checkClean(dest); err != nil || len(issues) > 0 {
+		t.Fatalf("checkClean failed on exported repo: err=%v issues=\n%s", err, strings.Join(issues, "\n"))
+	}
+
+	// Staging a private path, personal lead, or Herdr-shipped file makes checkClean fail naming file and line.
+	addAndStage := func(rel, content string) {
+		t.Helper()
+		full := filepath.Join(dest, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", dest, "add", "-f", rel).CombinedOutput(); err != nil {
+			t.Fatalf("git add %s: %v %s", rel, err, out)
+		}
+	}
+	addAndStage("mine/leak.txt", "line1\npath=/Users/jdoe/secret\n")
+	addAndStage("mine/leads/eri/MEMORY.md", "private\n")
+	addAndStage("frame/welcome/main.js", "herdr\n")
+	addAndStage("gpui-kit.d.ts", "types\n")
+
+	issues, err := checkClean(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(issues, "\n")
+	for _, want := range []string{
+		"mine/leak.txt:2:",
+		"mine/leads/eri/MEMORY.md",
+		"frame/welcome/main.js",
+		"gpui-kit.d.ts",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("checkClean output missing %q:\n%s", want, joined)
+		}
+	}
+}
+
+func TestBuildVersionDefaultAndLdflags(t *testing.T) {
+	if buildVersion != "dev" {
+		t.Errorf("default buildVersion = %q, want dev", buildVersion)
+	}
+	bin := filepath.Join(t.TempDir(), "arcadery-ver")
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.buildVersion=v0.8.0-test", "-o", bin, ".")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build with ldflags failed: %v\n%s", err, out)
+	}
+	out, err := exec.Command(bin, "version").CombinedOutput()
+	if err != nil {
+		t.Fatalf("arcadery version failed: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "v0.8.0-test" {
+		t.Errorf("arcadery version = %q, want v0.8.0-test", got)
+	}
+}

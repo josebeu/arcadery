@@ -1,0 +1,100 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style><canvas id="c" width="2880" height="1800"></canvas>
+<script>
+// Cloud 9's sky, cel-shaded like an anime background: flat tones, round edges, no outlines.
+// ./render.sh draws it to ../cloud9-N.png, and dawn.html to ../dawn-N.png.
+const W = 2880, H = 1800, c = document.getElementById("c"), g = c.getContext("2d");
+let seed = 9;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const between = (a, b) => a + (b - a) * rnd();
+
+// far, mid, near: each cloud's shade, body and lit side. Shades are colored, never grey, and the
+// lit side is warm: that, and the mist, is what keeps it calm enough to work on.
+const SKIES = {
+  cloud9: {
+    sky: [[0, "#4a8fae"], [.3, "#76adbd"], [.6, "#a6cac8"], [.82, "#cbd9cb"], [1, "#dcd8c6"]],
+    far: ["#a9c5c7", "#b7cfcc", "#c6d8d1"], mid: ["#8aaebe", "#b4cbcf", "#dfe1d8"], near: ["#7aa0b4", "#a8c2ca", "#e3e3da"],
+    mist: "#d5ddd0", light: [-.35, -.6],
+  },
+};
+const S = SKIES.cloud9;
+
+const grad = g.createLinearGradient(0, 0, 0, H);
+for (const [at, color] of S.sky) grad.addColorStop(at, color);
+g.fillStyle = grad; g.fillRect(0, 0, W, H);
+
+// Thin, high streaks.
+const streak = (x, y, w, h, color) => {
+  g.fillStyle = color; g.beginPath(); g.moveTo(x, y);
+  g.quadraticCurveTo(x + w * .45, y - h, x + w, y - h * .2); g.quadraticCurveTo(x + w * .5, y + h * .35, x, y); g.fill();
+};
+for (let i = 0; i < 9; i++) streak(between(-200, W - 300), between(90, 560), between(420, 1100), between(10, 34), "#ffffff40");
+
+// A cloud: circles heaped on a flat-ish base. Each tone is the same heap, smaller and pushed
+// towards the light, cut to the cloud's own shape: that is the whole trick of cel shading.
+function cloud(x, base, w, h, tones, puffs) {
+  const heap = [];
+  for (let i = 0; i < puffs; i++) {
+    const u = i / (puffs - 1), dome = Math.pow(Math.sin(Math.PI * (.06 + .88 * u)), .8);
+    const r = Math.max(h * between(.2, .34), w / puffs * between(.62, .95)) * (.5 + .6 * dome);
+    heap.push([x + w * (u - .5), base - dome * h * between(.5, .86), r]);
+    heap.push([x + w * (u - .5) * .94 + between(-20, 20), base - dome * h * between(.12, .42), r * between(1, 1.35)]);
+  }
+  const shape = new Path2D();
+  for (const [a, b, r] of heap) { const p = new Path2D(); p.arc(a, b, r, 0, 7); shape.addPath(p); }
+  const body = new Path2D(); body.ellipse(x, base - h * .08, w * .52, h * .24, 0, 0, 7); shape.addPath(body);
+  g.save();
+  const cut = new Path2D(); cut.rect(-400, -600, W + 800, base + h * .1 + 600);
+  g.clip(cut);
+  g.fillStyle = tones[0]; g.fill(shape);
+  g.clip(shape);
+  const [lx, ly] = S.light;
+  [[.93, .16], [.74, .42]].forEach(([size, push], n) => {
+    g.fillStyle = tones[n + 1];
+    for (const [a, b, r] of heap) { g.beginPath(); g.arc(a + lx * r * push, b + ly * r * push, r * size, 0, 7); g.fill(); }
+  });
+  // The foot melts into the haze.
+  const haze = g.createLinearGradient(0, base - h * .3, 0, base + h * .1);
+  haze.addColorStop(0, tones[0] + "00"); haze.addColorStop(1, tones[0]);
+  g.fillStyle = haze; g.fillRect(x - w, base - h * .3, w * 2, h * .5);
+  g.restore();
+}
+
+function mist(from, to, most) {
+  const m = g.createLinearGradient(0, from, 0, to), a = (x) => Math.round(x * 255).toString(16).padStart(2, "0");
+  m.addColorStop(0, S.mist + "00"); m.addColorStop(1, S.mist + a(most));
+  g.fillStyle = m; g.fillRect(0, from, W, H - from);
+}
+
+// Far bank, two towers, small drifters, then the near sea of clouds.
+for (let i = 0; i < 9; i++) cloud(i * 370 - 60, 1330 + between(-30, 40), between(560, 820), between(170, 330), S.far, 9);
+// A tower is several clouds heaped up, the highest at the back: each keeps its own shading.
+function tower(x, base, w, h) {
+  const rows = 6;
+  for (let i = 0; i < rows; i++) {
+    const up = 1 - i / (rows - 1), wide = w * (.36 + .64 * Math.pow(1 - up, .7));
+    cloud(x + between(-.07, .07) * w * up, base - h * .68 * up, wide, h * (.34 + .05 * up), S.mid, 8);
+    if (i > 1) cloud(x + (i % 2 ? -.34 : .34) * wide, base - h * .68 * up + h * .04, wide * .5, h * .26, S.mid, 6);
+  }
+}
+tower(520, 1400, 1120, 800);
+tower(2440, 1400, 1240, 1060);
+for (const [x, y, w, h] of [[1340, 500, 460, 120], [1690, 770, 300, 76], [960, 270, 300, 76], [1960, 250, 420, 100]]) cloud(x, y, w, h, S.mid, 7);
+mist(1120, 1560, .75);
+for (let i = 0; i < 6; i++) cloud(i * 590 - 60, 1590 + between(-40, 50), between(980, 1300), between(260, 400), S.mid, 8);
+mist(1420, 1800, .7);
+for (let i = 0; i < 5; i++) cloud(i * 700 + 40, 1860 + between(-30, 40), between(1150, 1500), between(300, 420), S.near, 8);
+mist(1500, 1800, .35);
+
+// Cloud 9 gets its sparkles.
+for (let i = 0; i < 12; i++) {
+  const x = between(0, W), y = between(60, 900), r = between(4, 13);
+  g.fillStyle = "#ffffffa0"; g.beginPath();
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = k % 2 ? r * .22 : r; g[k ? "lineTo" : "moveTo"](x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  g.fill();
+}
+// A little grain, as Umbra's smoke has.
+const px = g.getImageData(0, 0, W, H), d = px.data;
+for (let i = 0; i < d.length; i += 4) { const n = (rnd() - .5) * 7; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+g.putImageData(px, 0, 0);
+document.title = "done";
+</script>

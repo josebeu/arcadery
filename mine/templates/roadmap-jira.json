@@ -1,0 +1,7 @@
+{
+  "project": "Example Project",
+  "kind": "jira",
+  "close": "pr",
+  "epics": [],
+  "versions": []
+}

@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style><canvas id="c" width="2880" height="1800"></canvas>
+<script>
+// Dawn: the sun coming up behind misty ridges. No heaped clouds, that is Cloud 9. Mid tones on
+// purpose: dark text sits on it, and it shouldn't glare. ./render.sh draws it to ../dawn-N.png.
+const W = 2880, H = 1800, g = document.getElementById("c").getContext("2d");
+let seed = 77;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const between = (a, b) => a + (b - a) * rnd();
+const SUN = [1830, 1010], HORIZON = 1090;
+
+const sky = g.createLinearGradient(0, 0, 0, HORIZON);
+for (const [at, c] of [[0, "#7f8db0"], [.22, "#a198b3"], [.42, "#c69fa6"], [.6, "#dea68f"], [.78, "#ecb277"], [.92, "#f4c777"], [1, "#f8d68c"]]) sky.addColorStop(at, c);
+g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+// The light spreads wide along the horizon, then close around the sun.
+g.save(); g.translate(...SUN); g.scale(2.3, 1);
+let glow = g.createRadialGradient(0, 0, 0, 0, 0, 760);
+for (const [at, a] of [[0, .85], [.18, .5], [.5, .18], [1, 0]]) glow.addColorStop(at, `rgba(255,214,130,${a})`);
+g.fillStyle = glow; g.fillRect(-W, -H, 2 * W, 2 * H); g.restore();
+glow = g.createRadialGradient(...SUN, 90, ...SUN, 420);
+glow.addColorStop(0, "rgba(255,240,196,.95)"); glow.addColorStop(1, "rgba(255,226,150,0)");
+g.fillStyle = glow; g.fillRect(0, 0, W, H);
+
+// Long, low bars of cloud, lit from below.
+const bar = (x, y, w, h) => {
+  const path = new Path2D(); path.moveTo(x, y);
+  path.bezierCurveTo(x + w * .25, y - h, x + w * .6, y - h * 1.1, x + w, y - h * .1);
+  path.bezierCurveTo(x + w * .7, y + h * .35, x + w * .3, y + h * .45, x, y);
+  const near = 1 - Math.min(1, Math.abs(x + w / 2 - SUN[0]) / 1900), lit = g.createLinearGradient(0, y - h, 0, y + h * .45);
+  lit.addColorStop(0, `rgba(146,112,140,${.28 + .2 * near})`); lit.addColorStop(1, `rgba(255,${Math.round(186 + 30 * near)},128,${.55 + .4 * near})`);
+  g.fillStyle = lit; g.fill(path);
+};
+for (let i = 0; i < 22; i++) { const d = Math.pow(rnd(), .75); bar(between(-400, W - 300), 330 + d * 560, between(460, 1300), between(8, 26) * (1.15 - d * .6)); }
+
+g.fillStyle = "#fff3cf"; g.beginPath(); g.arc(...SUN, 118, 0, 7); g.fill();
+
+// Ridges, each nearer one lower, darker and cooler; mist lies in front of each.
+function ridge(base, height, rough, top, foot, mist) {
+  const waves = Array.from({ length: 6 }, (_, k) => [height / Math.pow(1.75, k), (k + 1) * rough * between(.8, 1.25), between(0, 7)]);
+  const y = (x) => base - waves.reduce((s, [a, f, p]) => s + a * Math.sin(x / W * 6.283 * f + p), 0) * .5;
+  g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W; x += 6) g.lineTo(x, y(x) - Math.abs(Math.sin(x * .011 + base)) * height * .05);
+  g.lineTo(W, H); g.closePath();
+  const fill = g.createLinearGradient(0, base - height, 0, base + 330);
+  fill.addColorStop(0, top); fill.addColorStop(1, foot);
+  g.fillStyle = fill; g.fill();
+  // The side towards the sun is warmer.
+  g.save(); g.clip();
+  const warm = g.createRadialGradient(SUN[0], base - height, 0, SUN[0], base - height, 1150);
+  warm.addColorStop(0, "rgba(255,196,116,.42)"); warm.addColorStop(1, "rgba(255,196,116,0)");
+  g.fillStyle = warm; g.fillRect(0, 0, W, H);
+  const fog = g.createLinearGradient(0, base - 10, 0, base + 250);
+  fog.addColorStop(0, mist + "00"); fog.addColorStop(1, mist + "d0");
+  g.fillStyle = fog; g.fillRect(0, base - 10, W, H);
+  g.restore();
+}
+ridge(1075, 95, .7, "#d59a86", "#e6b48d", "#efc596");
+ridge(1170, 165, .9, "#bd8582", "#d7a28c", "#e6b796");
+ridge(1300, 190, 1.1, "#a3747f", "#c69389", "#d9a995");
+ridge(1450, 210, .8, "#8b6779", "#b1838a", "#c99a95");
+ridge(1640, 190, 1.2, "#775d73", "#987487", "#ab8590");
+
+// A few birds, far off.
+g.strokeStyle = "rgba(92,66,84,.65)"; g.lineWidth = 3.2; g.lineCap = "round";
+for (const [x, y, s] of [[1290, 600, 17], [1342, 574, 13], [1388, 612, 11], [1236, 640, 10], [1440, 590, 9]]) {
+  g.beginPath(); g.moveTo(x - s, y - s * .3); g.quadraticCurveTo(x - s * .35, y - s * .65, x, y); g.quadraticCurveTo(x + s * .35, y - s * .65, x + s, y - s * .3); g.stroke();
+}
+
+const px = g.getImageData(0, 0, W, H), d = px.data;
+for (let i = 0; i < d.length; i += 4) { const n = (rnd() - .5) * 8; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+g.putImageData(px, 0, 0);
+</script>

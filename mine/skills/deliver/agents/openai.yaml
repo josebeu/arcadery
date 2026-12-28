@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deliver"
+  short_description: "Take one ready roadmap version from build to live (manual start only)"
+policy:
+  allow_implicit_invocation: false
