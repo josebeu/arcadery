@@ -332,7 +332,7 @@ type rootScope struct {
 }
 
 // projectRoots returns the project folder, its git worktrees, and any matching lead home
-// (e.g. ~/.config/herdr-app/mine/leads/eri, which Antigravity records as Eri's workspace_uri).
+// (e.g. ~/.config/herdr-app/mine/leads/alpha, which Antigravity records as Alpha's workspace_uri).
 // When the project folder is inside its git repo rather than at repo root (like mine/pan),
 // it includes only that subfolder in the main checkout, and the whole of each linked worktree
 // except its mine/leads.

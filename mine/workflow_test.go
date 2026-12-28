@@ -1387,17 +1387,17 @@ func TestChiefOf(t *testing.T) {
 	folder := cleanPath(t.TempDir())
 	json.Unmarshal([]byte(`[{"id":"s1","folder":"/elsewhere","machine":null,"tabs":[{"name":"Orchestrator","terminals":[{"terminal":"t1","app":"claude-code"}]}]},
 		{"id":"s2","folder":"`+folder+`","machine":null,"tabs":[{"name":"Build 1.0.0","terminals":[{"terminal":"t2","app":"claude-code"}]},
-		{"name":"Orchestrator","terminals":[{"terminal":"t3","app":"claude-code"}]},{"name":"Eri","terminals":[{"terminal":"t4","app":null}]}]}]`), &spaces)
+		{"name":"Orchestrator","terminals":[{"terminal":"t3","app":"claude-code"}]},{"name":"Alpha","terminals":[{"terminal":"t4","app":null}]}]}]`), &spaces)
 	argv := func(a string) []string {
-		return map[string][]string{"t4": {"/bin/zsh", "mine", "lead", "eri"}, "t3": {"claude"}}[a]
+		return map[string][]string{"t4": {"/bin/zsh", "mine", "lead", "alpha"}, "t3": {"claude"}}[a]
 	}
 	if x, s := chiefOf(spaces, folder, "", argv); x != "t3" || s != "s2" {
 		t.Errorf("by its tab: %s %s", x, s)
 	}
-	if x, s := chiefOf(spaces, folder, "eri", argv); x != "t4" || s != "s2" {
+	if x, s := chiefOf(spaces, folder, "alpha", argv); x != "t4" || s != "s2" {
 		t.Errorf("by its lead: %s %s", x, s)
 	}
-	if x, _ := chiefOf(spaces, folder, "urba", argv); x != "" {
+	if x, _ := chiefOf(spaces, folder, "beta", argv); x != "" {
 		t.Errorf("another's: %s", x)
 	}
 	spaces[1].Machine = &far
@@ -2007,7 +2007,7 @@ func TestWorkflowFailedStart(t *testing.T) {
 	s.agent = func(a *part) {
 		if a.step == "build" && left < 2 { // once more by itself (JCK-125)
 			left++
-			a.s.screens[a.term.name] = "error: unexpected argument '--standalone' found\n\njosebeu@MBP toy %\n"
+			a.s.screens[a.term.name] = "error: unexpected argument '--standalone' found\n\nuser@host toy %\n"
 			a.exit()
 			return
 		}

@@ -579,7 +579,7 @@ func TestJackRoleArgs(t *testing.T) {
 		}
 	}
 	lead := sitter{claude: func(id string, resume bool) ([]string, error) {
-		return []string{"--resume", id, "--name", "Eri", "--append-system-prompt", "LEAD PROMPT"}, nil
+		return []string{"--resume", id, "--name", "Alpha", "--append-system-prompt", "LEAD PROMPT"}, nil
 	}}
 	got, err = lead.commandArgs(claude, ids, false, "hi")
 	if err != nil {
@@ -656,11 +656,11 @@ func TestHelperStale(t *testing.T) {
 	if got := parseStarted("Sat Dec 12 22:02:54 2026"); !got.Equal(older) {
 		t.Fatalf("parse %s", got)
 	}
-	bin, cmd, arg, ok := helperCommand([]string{"/bin/zsh", "-lic", "exec", "/Users/user/.config/herdr-app/mine/bin/mine", "lead", "eri"})
-	if !ok || bin != "mine" || cmd != "lead" || arg != "eri" {
+	bin, cmd, arg, ok := helperCommand([]string{"/bin/zsh", "-lic", "exec", "/Users/user/.config/herdr-app/mine/bin/mine", "lead", "alpha"})
+	if !ok || bin != "mine" || cmd != "lead" || arg != "alpha" {
 		t.Fatalf("command %s %s %s %v", bin, cmd, arg, ok)
 	}
-	lead := hcTerm{Argv: []string{"/bin/zsh", "/Users/user/mine/bin/mine", "lead", "urba"}}
+	lead := hcTerm{Argv: []string{"/bin/zsh", "/Users/user/mine/bin/mine", "lead", "beta"}}
 	if !isLead(lead) {
 		t.Fatal("lead argv not recognised")
 	}
@@ -808,7 +808,7 @@ func TestJCK117AgySitterRotateOnContext(t *testing.T) {
 				t.Fatal(err)
 			}
 			transcript := strings.Join([]string{
-				`{"type":"USER_INPUT","created_at":"2026-12-20T10:00:00Z","content":"<USER_REQUEST>\nYou are Eri, running on Antigravity.\n</USER_REQUEST>"}`,
+				`{"type":"USER_INPUT","created_at":"2026-12-20T10:00:00Z","content":"<USER_REQUEST>\nYou are Alpha, running on Antigravity.\n</USER_REQUEST>"}`,
 				`{"type":"PLANNER_RESPONSE","created_at":"2026-12-20T10:01:00Z","content":"ok","input_tokens":100,"cache_read_tokens":500,"output_tokens":20}`,
 			}, "\n") + "\n"
 			if err := os.WriteFile(logPath, []byte(transcript), 0o600); err != nil {
@@ -821,7 +821,7 @@ func TestJCK117AgySitterRotateOnContext(t *testing.T) {
 			}
 
 			s := sitter{
-				name:   "Eri",
+				name:   "Alpha",
 				home:   sitterHome,
 				folder: sitterHome,
 				read:   []string{memory},

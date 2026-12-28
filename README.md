@@ -3,21 +3,22 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/hero-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/media/readme/hero-light.svg">
-  <img alt="Arcadery — Herdr on steroids, an opinionated Oh My Herdr" src="docs/media/readme/hero-dark.svg" width="100%">
+  <img alt="Arcadery — Spec-driven software and AI engineering workspace built on Herdr" src="docs/media/readme/hero-dark.svg" width="100%">
 </picture>
 
 <br>
 
 **Arcadery** is an agentic delivery workspace and orchestration layer built on top of the [Herdr](https://herdr.dev) desktop app ([herdrdev/herdr-app](https://github.com/herdrdev/herdr-app)).
 
-Think of it as **Herdr on steroids** — a hypothetical, opinionated **Oh My Herdr** built for structured software and AI engineering: SDLC-native, spec-driven, harness-agnostic, bring-your-own-skills, extendable, and customizable.
+Designed for structured software and AI engineering: SDLC-native, spec-driven, harness-agnostic, bring-your-own-skills, extendable, and customizable.
 
 <p>
+  <a href="#quick-start"><strong>Quick Start</strong></a> ·
   <a href="docs/README.md"><strong>Documentation</strong></a> ·
   <a href="docs/manual/installation.md"><strong>User Manual</strong></a> ·
   <a href="docs/guides/first-run-setup.md"><strong>Walkthrough Guides</strong></a> ·
   <a href="#delivery-modes"><strong>Delivery Modes</strong></a> ·
-  <a href="#standards-rfcs--research-sources"><strong>Standards &amp; Sources</strong></a> ·
+  <a href="#standards-resources--references"><strong>Standards &amp; References</strong></a> ·
   <a href="#reference"><strong>CLI &amp; Build</strong></a> ·
   <a href="#license"><strong>License</strong></a>
 </p>
@@ -25,6 +26,9 @@ Think of it as **Herdr on steroids** — a hypothetical, opinionated **Oh My Her
 <!-- Reserved for 1.2.0 ARC-212 native GitHub Actions workflow status badge strip -->
 
 </div>
+
+> [!IMPORTANT]
+> **Beta — Self-evolving, closed-loop software:** Arcadery is currently in **Beta** and not yet feature-complete. Its long-term direction is a recursive self-improving (RSI) engineering system — in the spirit of AlphaEvolve and next-generation self-evolving harnesses (Harness2) — built exclusively by Arcadery in a closed loop where each version plans, builds, reviews, tests, and ships the next. If you are against AI-built software, this is not a happy repository for you.
 
 ---
 
@@ -40,6 +44,44 @@ Think of it as **Herdr on steroids** — a hypothetical, opinionated **Oh My Her
 
 ---
 
+<a id="quick-start"></a>
+
+## Quick Start
+
+### Prerequisites
+
+- [Herdr](https://herdr.dev) desktop app (opened once so `~/.config/herdr-app` exists)
+- **Go 1.22+** and **Git**
+- At least one supported AI coding harness CLI: **Claude Code** (`claude`), **Antigravity** (`agy`), **Codex** (`codex`), **Grok Build** (`grok`), or **OpenCode** (`opencode`)
+
+### Install &amp; Launch (macOS / Linux)
+
+```sh
+# 1. Copy Arcadery into your Herdr config directory
+git clone https://github.com/josebeu/arcadery.git /tmp/arcadery
+cp -R /tmp/arcadery/{README.md,CHANGELOG.md,LICENSE,LICENSES,CLA.md,TRADEMARKS.md,THIRD-PARTY-NOTICES.txt,keys.json,settings.json,backgrounds,docs,layouts,mine,mods,themes} ~/.config/herdr-app/
+
+# 2. Build the native Go CLI atomically
+cd ~/.config/herdr-app
+go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.1.0" -o bin/new .
+mv mine/bin/new mine/bin/arcadery
+
+# 3. Scaffold Pan's workspace and connect harness status lines + managed skills (zero symlinks)
+./mine/bin/arcadery init
+./mine/bin/arcadery connect
+
+# 4. Verify all three UI mods
+herdr-app check mods/arcadery
+herdr-app check mods/arcadery-sidebar
+herdr-app check mods/arcadery-dialog
+```
+
+Open **Herdr**, switch to the **Arcadery** layout, open **Overview**, and click **Setup Wizard** to onboard your first SemVer or Jira repository and run Recommended **Auto-map my skills**.
+
+Full instructions (including Windows PowerShell without admin rights and the optional auto-rebuild git hook): [docs/manual/installation.md](docs/manual/installation.md) · [docs/guides/first-run-setup.md](docs/guides/first-run-setup.md)
+
+---
+
 ## Built for Real Engineering Loops
 
 <table>
@@ -50,7 +92,7 @@ Think of it as **Herdr on steroids** — a hypothetical, opinionated **Oh My Her
     </td>
     <td width="50%" valign="top">
       <h3>Harness-Agnostic (BYO Harness)</h3>
-      Run Claude Code, Antigravity, Codex, Grok Build, or OpenCode. Switch Pan and every shepherd together from the bottom bar as rate limits move, carrying context along automatically.
+      Run Claude Code, Antigravity, Codex, Grok Build, or OpenCode. Switch Pan and every shepherd together from the bottom bar as usage limits shift, carrying conversation context along automatically.
     </td>
   </tr>
   <tr>
@@ -60,7 +102,7 @@ Think of it as **Herdr on steroids** — a hypothetical, opinionated **Oh My Her
     </td>
     <td width="50%" valign="top">
       <h3>Native GPUI + Zero-Dependency Go</h3>
-      Built from a native Herdr layout, JavaScript/GPUI mods, Umbra 2.1.1 contrast discipline, and a stdlib-only Go CLI helper — fast, mouse-first, symlink-free on Windows, and cleanly reversible with git.
+      Built from a native Herdr layout, JavaScript/GPUI mods, high-contrast dark and light themes, and a stdlib-only Go CLI helper — fast, mouse-first, symlink-free on Windows, and cleanly reversible with git.
     </td>
   </tr>
 </table>
@@ -81,7 +123,7 @@ Think of it as **Herdr on steroids** — a hypothetical, opinionated **Oh My Her
 
 ### Delivery Modes
 
-Right-click any mode label in the UI (or open **Mode names** in the sidebar) to rename modes to fit your team while keeping canonical `roadmap.json` slugs intact.
+Right-click any mode label in the UI (or open **Mode names** in the sidebar) to rename modes for your team while keeping canonical `roadmap.json` slugs intact.
 
 | Mode (Default Label) | Canonical Slug | Execution Model |
 | --- | --- | --- |
@@ -91,15 +133,15 @@ Right-click any mode label in the UI (or open **Mode names** in the sidebar) to 
 
 ---
 
-## Themes (Umbra 2.1.1)
+## Themes
 
 Switch anytime from the sidebar **Theme** button. Light themes are intentionally dimmed and verified against contrast targets (`TestLightThemesRead`).
 
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <img src="mods/arcadery/themes/umbra.png" alt="Umbra dark theme" width="100%"><br>
-      <strong>Umbra</strong><br>
+      <img src="mods/arcadery/themes/umbra.png" alt="Dark smoke glass theme" width="100%"><br>
+      <strong>Dark</strong><br>
       Dark smoke glass &amp; calm emerald (<code>#20b67e</code>)
     </td>
     <td width="33%" align="center" valign="top">
@@ -117,13 +159,43 @@ Switch anytime from the sidebar **Theme** button. Light themes are intentionally
 
 ---
 
-## Standards, RFCs &amp; Research Sources
+<a id="standards-resources--references"></a>
 
-Arcadery separates what is **actively enforced today (v1.0.0)** from what is **planned for v1.2.0 CI &amp; compliance automation**. Full inventory and citations: [docs/manual/standards-and-sources.md](docs/manual/standards-and-sources.md).
+## Standards, Resources &amp; References
 
-- **Matched today (v1.0.0):** **RFC 2119 &amp; RFC 8174** requirement keywords, **Given-When-Then (BDD / Gherkin)** proofs + **Definition of Done**, **SemVer 2.0.0** (+ opt-in Jira Epic/Story hierarchy), **RFC 3339** UTC timestamps, **Keep a Changelog** release gating, **Umbra Design System v2.1.1** &amp; WCAG contrast targets (`7:1` / `5:1` / `4.5:1` / `3:1`), **SPDX** (`Elastic-2.0`, `Apache-2.0` + §4(b) modification notices), and open **`SKILL.md`** Agent Skills format.
-- **Planned for v1.2.0 (CI &amp; Release Automation):** REUSE/SPDX CLI gate, DCO (`Signed-off-by`) + repo-local CLA check, OpenSSF Scorecard (GitHub-local SARIF), CodeQL + `govulncheck` + Gitleaks, reproducible Go builds, CycloneDX SBOMs, OpenVEX (EU CRA readiness), and native GitHub Artifact Attestations.
-- **Research &amp; Inspiration:** Anthropic Engineering (**Harness Design for Long-Running Apps**), **Unhobbling Agent Harnesses**, multi-agent harness papers (arXiv `2604.21282`, `2602.17875`, `2604.19049`), EveryInc `compound-engineering-plugin` (`ce-code-review`), `mattpocock/skills`, `genkovich/sdd`, O'Reilly / Eisele on spec sizing, Arcadery's own adversarial-review empirical benchmark (`ARC-039`), [Herdr](https://github.com/herdrdev/herdr), and the **Umbra Design System** (`umbra-sh/design-system`).
+Arcadery separates standards **actively enforced today (v1.0+)** from **planned v1.2.0 CI &amp; compliance gates**. Full detail: [docs/manual/standards-and-sources.md](docs/manual/standards-and-sources.md).
+
+### Standards &amp; RFCs Matched Today (v1.0+)
+
+- [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119) &amp; [RFC 8174](https://datatracker.ietf.org/doc/html/rfc8174) — Mandatory uppercase requirement keywords (`MUST`, `MUST NOT`, `SHOULD`, `MAY`) enforced by `arcadery roadmap ready`.
+- [Gherkin / Given-When-Then (BDD)](https://cucumber.io/docs/gherkin/reference/) — Mandatory uppercase `GIVEN`, `WHEN`, and `THEN` verifiable acceptance scenarios plus `Definition of Done` on every ready spec.
+- [Semantic Versioning 2.0.0](https://semver.org/) — Version ordering and tag gating (`vX.Y.Z`), alongside opt-in Jira Epic/Story (`story/<KEY>`) workflows.
+- [RFC 3339](https://datatracker.ietf.org/doc/html/rfc3339) — Strict UTC timestamps across stage history, planning marks, Ask records, and runner state.
+- [Keep a Changelog](https://keepachangelog.com/) — Human-readable `CHANGELOG.md` headings verified before closing SemVer releases.
+- [WCAG 2.1 Contrast Guidelines](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html) — Verified contrast targets (`7:1` body/muted, `5:1` accents, `4.5:1` light-theme terminal `minimum_contrast`, `3:1` control edges via `TestLightThemesRead`).
+- [SPDX License Identifiers](https://spdx.org/licenses/) ([Elastic-2.0](https://spdx.org/licenses/Elastic-2.0.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html)) — Machine-readable license files, `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and Apache-2.0 §4(b) modification notices verified by `TestCleanExportAndCheck`.
+- [Agent Skills Open Format](https://agentskills.io/) — Portable `SKILL.md` skills synced across harnesses without modifying original user or company skill files.
+
+### Planned CI, Security &amp; Compliance Gates (v1.2.0)
+
+- [REUSE Specification](https://reuse.software/spec/) — Automated SPDX license and copyright header linting.
+- [Developer Certificate of Origin (DCO)](https://developercertificate.org/) — Repo-local `Signed-off-by` trailer and `CLA.md` PR verification.
+- [OpenSSF Scorecard](https://scorecard.dev/) — GitHub-local SARIF workflow linting alongside `zizmor`, `actionlint`, and SHA-pinned GitHub Actions.
+- [GitHub CodeQL](https://codeql.github.com/), [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), and [Gitleaks](https://github.com/gitleaks/gitleaks) — Static analysis, Go symbol-level vulnerability checks, and secret scanning.
+- [CycloneDX SBOM](https://cyclonedx.org/), [OpenVEX](https://openvex.dev/), [EU Cyber Resilience Act (CRA)](https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act), and [GitHub Artifact Attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) — Reproducible Go builds (`-trimpath`, `-buildid=`, `CGO_ENABLED=0`) with native provenance and vulnerability triage.
+
+### Research, Decisions &amp; Inspiration
+
+- [Anthropic Engineering — Harness Design for Long-Running Application Development](https://www.anthropic.com/engineering/harness-design-long-running-apps) — Shaped Arcadery's deterministic stage gating, independent evaluation, and file-based handover discipline.
+- [Unhobbling Agent Harnesses](https://claude.dev/blog/unhobbling-agent-harnesses) — Guided per-step minimal isolation so workers load only the skills and MCP tools their step needs.
+- [arXiv:2604.21282 — Strategic Heterogeneous Multi-Agent Architecture for Cost-Effective Code Vulnerability Detection](https://arxiv.org/abs/2604.21282) — Multi-angle expert analysis paired with low-cost adversarial verification.
+- [arXiv:2602.17875 — MultiVer: Zero-Shot Multi-Agent Vulnerability Detection](https://arxiv.org/abs/2602.17875) — Multi-dimensional review ensembles and precision/recall trade-offs.
+- [arXiv:2604.19049 — Refute-or-Promote: An Adversarial Stage-Gated Multi-Agent Review Methodology](https://arxiv.org/abs/2604.19049) — Adversarial disprover stage gating before escalating findings.
+- [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) — Multi-angle review and compounding post-release learning loops.
+- [mattpocock/skills](https://github.com/mattpocock/skills) — Atomic, composable engineering and review skills.
+- [genkovich/sdd](https://github.com/genkovich/sdd) — Gated spec-driven development with test-first execution.
+- [Herdr](https://herdr.dev) ([herdrdev/herdr](https://github.com/herdrdev/herdr), [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app)) — The native Rust/GPUI desktop agent host Arcadery extends.
+- **Arcadery Empirical Review Benchmark (`ARC-039`)** — Measured 5-angle adversarial review + disprover against a single reviewer (5/5 bugs caught at ~10.6x token ratio on small single-file diffs), driving Arcadery's risk-scaled review policy.
 
 ---
 
@@ -143,7 +215,7 @@ Arcadery separates what is **actively enforced today (v1.0.0)** from what is **p
 | [layouts/arcadery.json](layouts/arcadery.json) | The Arcadery Herdr window layout |
 | [mine/skills/](mine/skills/) | Agent workflow skills (`plan-version`, `groom-version`, `build-spec`, `adversarial-review`, `test-as-user`, `deliver`, `solo`, `retro`, `setup-arcadery`, `discuss-step`, `automap-skills`) |
 | [docs/](docs/README.md) | Human user manual ([docs/manual/](docs/README.md#user-manual)), visual walkthrough guides ([docs/guides/](docs/README.md#walkthrough-guides)), and sanitized media |
-| `mine/pan/` | Pan's working directory and Arcadery's own roadmap |
+| `mine/pan/` | Pan's working directory and local state |
 | `mine/bin/arcadery` | Built CLI binary (gitignored; rebuilt atomically into place) |
 
 </details>
@@ -187,10 +259,6 @@ herdr-app check mods/arcadery-dialog
 </details>
 
 ---
-
-## Disclaimer
-
-Arcadery is a self-evolving system: Arcadery is built exclusively by Arcadery, in a closed loop where each version plans, builds, reviews, tests, and ships the next. If you are against AI-built software, this is not a happy repository for you.
 
 ## License
 

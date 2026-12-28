@@ -32,7 +32,7 @@ func TestParseAsk(t *testing.T) {
 }
 
 func TestAsked(t *testing.T) {
-	urba := seat{Argv: []string{"arcadery", "lead", "urba"}, Created: 5}
+	beta := seat{Argv: []string{"arcadery", "lead", "beta"}, Created: 5}
 	for name, c := range map[string]struct {
 		s    seat
 		a    ask
@@ -40,8 +40,8 @@ func TestAsked(t *testing.T) {
 	}{
 		"same session":         {seat{Created: 3}, ask{Born: 3}, true},
 		"number used again":    {seat{Created: 9}, ask{Born: 3}, false},
-		"orchestrator moved":   {urba, ask{Lead: "urba", Born: 3}, true},
-		"another orchestrator": {urba, ask{Lead: "eri", Born: 5}, false},
+		"orchestrator moved":   {beta, ask{Lead: "beta", Born: 3}, true},
+		"another orchestrator": {beta, ask{Lead: "alpha", Born: 5}, false},
 		"pan moved":            {seat{Name: "pan", Created: 9}, ask{Lead: "pan", Born: 3}, true},
 		"legacy jack moved":    {seat{Name: "jack", Created: 9}, ask{Lead: "pan", Born: 3}, true},
 	} {

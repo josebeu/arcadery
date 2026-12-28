@@ -41,7 +41,7 @@ func TestSittersLoadNoDesktopMods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lArgs, err := leadArgs(lead{Name: "Eri"}, "x", true, "/h", "p")
+	lArgs, err := leadArgs(lead{Name: "Alpha"}, "x", true, "/h", "p")
 	if err != nil {
 		t.Fatal(err)
 	}
