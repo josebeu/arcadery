@@ -1,0 +1,14 @@
+# Default repository owner for all files and governance gates
+* @josebeu
+
+# Explicit ownership for CI, templates, legal, Go helper, and UI mods
+/.github/ @josebeu
+/LICENSE @josebeu
+/LICENSES/ @josebeu
+/CLA.md @josebeu
+/TRADEMARKS.md @josebeu
+/THIRD-PARTY-NOTICES.txt @josebeu
+/SECURITY.md @josebeu
+/mine/ @josebeu
+/mods/ @josebeu
+/docs/ @josebeu

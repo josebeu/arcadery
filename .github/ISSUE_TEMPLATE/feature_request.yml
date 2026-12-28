@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a new capability, workflow gate, or UI improvement
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the outcome you want for Arcadery users. Keep scope focused and provable.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: What workflow gap or friction does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior (outcome & acceptance criteria)
+      description: What should a user be able to do and observe? (GIVEN / WHEN / THEN welcome)
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Out of scope / non-goals
+      description: What should this explicitly leave untouched?

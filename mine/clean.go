@@ -29,6 +29,10 @@ var cleanIncludedRoots = []string{
 	"THIRD-PARTY-NOTICES.txt",
 	"README.md",
 	"CHANGELOG.md",
+	"SECURITY.md",
+	"CONTRIBUTING.md",
+	"CODE_OF_CONDUCT.md",
+	"SUPPORT.md",
 	".gitignore",
 	"keys.json",
 	"settings.json",
@@ -98,6 +102,7 @@ func shouldIncludeInCleanExport(rel string) bool {
 		}
 	}
 	for _, prefix := range []string{
+		".github/",
 		"backgrounds/",
 		"docs/",
 		"mods/arcadery/",
