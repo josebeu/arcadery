@@ -34,7 +34,7 @@ This Code of Conduct applies within all project spaces (issues, pull requests, d
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers via **Josebeu** (`https://github.com/josebeu` / `https://josebeu.com`). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately to the project maintainers by opening a confidential maintainer notice via GitHub Private Reporting (`https://github.com/josebeu/arcadery/security/advisories/new`, labeled `Code of Conduct` in the title) or via the private contact channel on **Josebeu** (`https://josebeu.com`). All reports are handled confidentially and reviewed promptly and fairly.
 
 ## Attribution
 

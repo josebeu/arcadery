@@ -4,7 +4,7 @@ Every project's shepherd header (and Pan's header) provides a **Chat / Delivery*
 
 ## Top Rail (`Line`) & Delivery Stage Diagram
 
-- **Top Rail (`Line`):** Always visible along the right of the top bar for the active project, styled as Umbra's LifecycleRail (`01 Plan` through `07 Retro`). Colored markers show step state (emerald accent = active, amber = waiting on you, green check = done, dim = ahead). Click it to jump straight into Delivery (or Chat when waiting on you).
+- **Top Rail (`Line`):** Always visible along the right of the top bar for the active project, styled as a numbered lifecycle rail (`01 Plan` through `07 Retro`). Colored markers show step state (emerald accent = active, amber = waiting on you, green check = done, dim = ahead). Click it to jump straight into Delivery (or Chat when waiting on you).
 - **7 Gated Stages:** `Plan -> Build -> Review -> Test -> Ship -> Live -> Retro`.
   - Loopback arcs show why and how many rounds a version returned from Review, Test, or Live back to Build (or back to Plan if a spec was wrong).
   - Each step card displays active worker names (or `Nobody at work now`), round count, elapsed time, and recorded per-step token totals.

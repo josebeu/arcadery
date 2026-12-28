@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -201,11 +202,34 @@ func TestPreviewLayout(t *testing.T) {
 	}
 }
 
-// Both views still have the line the driver goes after.
+// All three preview views still have the line the driver goes after.
 func TestPreviewFindsWhereTheDriverGoes(t *testing.T) {
-	for _, name := range []string{"roadmap.js", "diagram.js"} {
-		if n := strings.Count(readFile(t, filepath.Join("..", "mods", "arcadery", name)), previewAnchor); n != 1 {
-			t.Errorf("%s has it %d times", name, n)
+	for file, anchor := range map[string]string{
+		"roadmap.js":  previewAnchor,
+		"diagram.js":  previewAnchor,
+		"overview.js": previewOverviewAnchor,
+	} {
+		if n := strings.Count(readFile(t, filepath.Join("..", "mods", "arcadery", file)), anchor); n != 1 {
+			t.Errorf("%s has anchor %d times, want 1", file, n)
+		}
+	}
+}
+
+func TestPreviewEndCommandQuotesPaths(t *testing.T) {
+	p := &preview{
+		home:   `/tmp/arc with spaces/dir'1`,
+		env:    []string{`HOME=/tmp/arc with spaces/dir'1`, `XDG_STATE_HOME=C:\Users\me\state`, `HC_SESSION=arc1`},
+		window: &exec.Cmd{Process: &os.Process{Pid: 1234}},
+	}
+	got := p.endCommand()
+	for _, want := range []string{
+		`HOME='/tmp/arc with spaces/dir'\''1'`,
+		`XDG_STATE_HOME='C:\Users\me\state'`,
+		`HC_SESSION=arc1`,
+		`rm -rf '/tmp/arc with spaces/dir'\''1'`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("endCommand() = %q, missing %q", got, want)
 		}
 	}
 }

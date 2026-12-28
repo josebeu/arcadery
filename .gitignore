@@ -9,12 +9,15 @@
 /window.json
 /update-notes*
 /layouts/.state/
+*.error
 
 # The helper: built from mine/*.go, and what it keeps while running
 /mine/bin/
 /mine/before-*.json
 /mine/asks/
 /mine/mode
+/mine/on
+/mine/skills-manifest.json
 
 # An agent's session that is open now
 /mine/pan/LAST.md

@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { helper, veil } from "./veil.js";
 
 const LOOKS = [
-  ["umbra", "Umbra", "Dark, smoke and emerald", false, "umbra"],
+  ["umbra", "Dark", "Dark, smoke and emerald", false, "umbra"],
   ["cloud9", "Cloud 9", "Anime clouds, emerald and light", true, "cloud9-2"],
   ["dawn", "Dawn", "The sun over misty ridges", true, "dawn-2"],
 ];

@@ -24,6 +24,7 @@ Thank you for your interest in contributing to **Arcadery**.
    ```sh
    go vet -C mine .
    go test -C mine ./...
+   go build -C mine -o bin/new . && mv mine/bin/new mine/bin/arcadery
    herdr-app check mods/arcadery
    herdr-app check mods/arcadery-sidebar
    herdr-app check mods/arcadery-dialog
@@ -36,6 +37,8 @@ Thank you for your interest in contributing to **Arcadery**.
    git commit -s -m "type(scope): concise summary"
    ```
 
-   Every commit **MUST** include a `Signed-off-by: Your Name <you@example.com>` trailer per [CLA.md](CLA.md).
+   Every commit **MUST** include a `Signed-off-by: Your Name <you@example.com>` trailer per [CLA.md](CLA.md), and your pull request description (or a PR comment) **MUST** include the verbatim CLA confirmation:
+
+   > `I have read and agree to the Arcadery Contributor License Agreement (CLA.md).`
 
 6. **Open a Pull Request** using the repository PR template (`.github/pull_request_template.md`), filling in RFC 2119 requirements, `GIVEN`/`WHEN`/`THEN` proofs, verification evidence, and rollback steps.

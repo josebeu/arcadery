@@ -43,7 +43,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 ## Risk & Rollback Plan
 
 - **Risk:** `small` | `normal` | `high`
-- **Rollback:** `git revert -m 1 <merge-commit-sha>` (plus atomic rebuild of `mine/bin/arcadery` if Go files changed).
+- **Rollback:** `git revert <commit-sha>` (or `git revert <oldest>^..<newest>` for rebase merges), plus atomic rebuild of `mine/bin/arcadery` if Go files changed.
 
 ---
 
@@ -51,4 +51,5 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 
 - [ ] Every RFC 2119 requirement and `GIVEN`/`WHEN`/`THEN` scenario above is verified.
 - [ ] Documentation (`docs/`, `README.md`, `CHANGELOG.md`) updated where user-visible behavior changed.
-- [ ] All commits carry a DCO trailer (`git commit -s` -> `Signed-off-by: Name <email>`) and comply with [CLA.md](../CLA.md) and [LICENSE](../LICENSE).
+- [ ] All commits carry a DCO trailer (`git commit -s` -> `Signed-off-by: Name <email>`) and comply with [CLA.md](https://github.com/josebeu/arcadery/blob/main/CLA.md) and [LICENSE](https://github.com/josebeu/arcadery/blob/main/LICENSE).
+- [ ] I have read and agree to the Arcadery Contributor License Agreement (CLA.md).

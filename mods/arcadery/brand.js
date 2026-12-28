@@ -11,31 +11,40 @@ import { theLine } from "./line.js";
 
 const NAME = "Arcadery";
 const VERSION_KEY = "mine.version";
+const VERSION_RETRY_MS = 60_000;
 let versionLoading = false;
+let versionNextTry = 0;
 
 // Refreshes the compiled build version from `arcadery version` into shared state when changed.
-export function refreshBuildVersion(cx) {
+export function refreshBuildVersion(cx, force = false) {
   if (checking() || versionLoading || !cx) return;
+  const now = Date.now();
+  if (!force && now < versionNextTry) return;
   versionLoading = true;
-  cx.spawn(async (cx) => {
-    try {
-      const r = await exec(helper(), ["version"]).catch(() => null);
-      const ver = r && !r.code ? (r.stdout || "").trim() : "";
-      if (ver && ver !== shared(VERSION_KEY)) {
-        setShared(VERSION_KEY, ver);
-        cx.notify();
+  versionNextTry = now + VERSION_RETRY_MS;
+  try {
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec(helper(), ["version"]).catch(() => null);
+        const ver = r && !r.code ? (r.stdout || "").trim() : "";
+        if (ver && ver !== shared(VERSION_KEY)) {
+          setShared(VERSION_KEY, ver);
+          cx.notify();
+        }
+      } finally {
+        versionLoading = false;
       }
-    } finally {
-      versionLoading = false;
-    }
-  });
+    });
+  } catch {
+    versionLoading = false;
+  }
 }
 
 // Reads the compiled build version from shared state, triggering an initial fetch if unset.
 export function buildVersion(cx) {
   const cached = shared(VERSION_KEY);
   if (typeof cached === "string" && cached.length > 0) return cached;
-  refreshBuildVersion(cx);
+  refreshBuildVersion(cx, false);
   return "dev";
 }
 
@@ -44,8 +53,8 @@ export default class Brand {
     this.panels = new Panels();
     if (!checking()) {
       setWindowTitle(NAME);
-      refreshBuildVersion(cx);
-      cx.timer.every(60_000, (cx) => { if (window()?.visible) refreshBuildVersion(cx); });
+      refreshBuildVersion(cx, true);
+      cx.timer.every(VERSION_RETRY_MS, (cx) => { if (window()?.visible) refreshBuildVersion(cx, true); });
     }
   }
 

@@ -4,7 +4,7 @@
 
 - Arcadery now has a complete human user manual under `docs/manual/` covering installation, Pan's Setup Wizard and Auto-map, Overview and the sidebar, SemVer and Jira roadmaps, Delivery step configuration, Skill Audit and risk warnings, delivery modes, Ask cards, themes, keyboard shortcuts, CLI commands, troubleshooting, and the open standards and research behind Arcadery.
 - Six new visual walkthrough guides under `docs/guides/` walk through real end-to-end flows with sanitized screenshots and looping inline animations: first-run setup, Auto-map, planning and starting a SemVer version or Jira story, configuring steps and risk warnings, answering agent asks, and shipping.
-- The repository `README.md` is redesigned as an Umbra 2.1.1 landing page with automatic dark and light hero and architecture visuals, a live Delivery showcase, theme previews, standards and research credits, and collapsible reference drawers.
+- The repository `README.md` is redesigned as a high-contrast dark/light landing page with automatic dark and light hero and architecture visuals, a live Delivery showcase, theme previews, standards and research credits, and collapsible reference drawers.
 - Clean shareable exports now include `docs/` and `CHANGELOG.md` automatically while continuing to guard against private paths or secrets, and panel previews can now capture sanitized Ask cards.
 
 ## 1.0.0 (2026-12-28)

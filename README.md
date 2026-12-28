@@ -51,26 +51,36 @@ Designed for structured software and AI engineering: SDLC-native, spec-driven, h
 ### Prerequisites
 
 - [Herdr](https://herdr.dev) desktop app (opened once so `~/.config/herdr-app` exists)
-- **Go 1.22+** and **Git**
+- **Go 1.26+** and **Git**
 - At least one supported AI coding harness CLI: **Claude Code** (`claude`), **Antigravity** (`agy`), **Codex** (`codex`), **Grok Build** (`grok`), or **OpenCode** (`opencode`)
 
 ### Install &amp; Launch (macOS / Linux)
 
 ```sh
-# 1. Copy Arcadery into your Herdr config directory
+# 1. Clone Arcadery and back up any existing Herdr settings/keybindings
 git clone https://github.com/josebeu/arcadery.git /tmp/arcadery
-cp -R /tmp/arcadery/{README.md,CHANGELOG.md,LICENSE,LICENSES,CLA.md,TRADEMARKS.md,THIRD-PARTY-NOTICES.txt,keys.json,settings.json,backgrounds,docs,layouts,mine,mods,themes} ~/.config/herdr-app/
+mkdir -p ~/.config/herdr-app
+for f in settings.json keys.json; do
+  [ -f "$HOME/.config/herdr-app/$f" ] && cp "$HOME/.config/herdr-app/$f" "$HOME/.config/herdr-app/$f.bak"
+done
 
-# 2. Build the native Go CLI atomically
+# 2. Copy Arcadery into your Herdr config directory (POSIX sh compatible)
+for item in README.md CHANGELOG.md LICENSE LICENSES CLA.md TRADEMARKS.md THIRD-PARTY-NOTICES.txt settings.json backgrounds docs layouts mine mods themes; do
+  cp -R "/tmp/arcadery/$item" ~/.config/herdr-app/
+done
+# Install macOS cmd-* bindings on macOS only (keeps Herdr's native ctrl-* bindings on Linux)
+[ "$(uname -s)" = "Darwin" ] && cp /tmp/arcadery/keys.json ~/.config/herdr-app/keys.json
+
+# 3. Build the native Go CLI atomically
 cd ~/.config/herdr-app
 go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.1.0" -o bin/new .
 mv mine/bin/new mine/bin/arcadery
 
-# 3. Scaffold Pan's workspace and connect harness status lines + managed skills (zero symlinks)
+# 4. Scaffold Pan's workspace and connect harness status lines + managed skills (zero symlinks)
 ./mine/bin/arcadery init
 ./mine/bin/arcadery connect
 
-# 4. Verify all three UI mods
+# 5. Verify all three UI mods
 herdr-app check mods/arcadery
 herdr-app check mods/arcadery-sidebar
 herdr-app check mods/arcadery-dialog
@@ -78,7 +88,7 @@ herdr-app check mods/arcadery-dialog
 
 Open **Herdr**, switch to the **Arcadery** layout, open **Overview**, and click **Setup Wizard** to onboard your first SemVer or Jira repository and run Recommended **Auto-map my skills**.
 
-Full instructions (including Windows PowerShell without admin rights and the optional auto-rebuild git hook): [docs/manual/installation.md](docs/manual/installation.md) · [docs/guides/first-run-setup.md](docs/guides/first-run-setup.md)
+Full instructions (including Windows PowerShell without admin rights, git-tracked installs for easy rollbacks, and the optional auto-rebuild git hook): [docs/manual/installation.md](docs/manual/installation.md) · [docs/guides/first-run-setup.md](docs/guides/first-run-setup.md)
 
 ---
 
@@ -265,7 +275,7 @@ herdr-app check mods/arcadery-dialog
 Arcadery is **source-available** software licensed under the **Elastic License 2.0 (`Elastic-2.0`)** — see [LICENSE](LICENSE).
 
 - **Free to use &amp; customize:** You may freely use Arcadery locally and inside an organization (including to build your own commercial products or services), modify it, and share non-commercial modifications provided notices remain intact.
-- **Commercial restrictions:** You may **not** provide Arcadery (or a derivative) to third parties as a hosted or managed service, resell it commercially, or circumvent license-key / entitlement checks.
+- **Commercial restrictions:** You may **not** provide Arcadery (or a derivative) to third parties as a hosted or managed service, circumvent license-key / entitlement checks, or remove/obscure license notices.
 - **Commercial, OEM &amp; Revenue-Share Licensing:** Want to offer a commercial product, managed service, or paid derivative built on Arcadery? Contact **Josebeu** (`https://josebeu.com` / `https://github.com/josebeu`) for a separate commercial or revenue-share license.
 - **Scope &amp; Third-Party Software:** This license applies to Arcadery, the original work by Josebeu in this repository. It does not apply to upstream files shipped by [Herdr](https://github.com/herdrdev/herdr) (Apache License 2.0); see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 - **Trademarks &amp; Contributions:** See [TRADEMARKS.md](TRADEMARKS.md) for brand rules and [CLA.md](CLA.md) for contributor terms.
