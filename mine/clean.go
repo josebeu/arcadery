@@ -29,6 +29,10 @@ var cleanIncludedRoots = []string{
 	"THIRD-PARTY-NOTICES.txt",
 	"README.md",
 	"CHANGELOG.md",
+	"SECURITY.md",
+	"CONTRIBUTING.md",
+	"CODE_OF_CONDUCT.md",
+	"SUPPORT.md",
 	".gitignore",
 	"keys.json",
 	"settings.json",
@@ -62,10 +66,13 @@ func isHerdrShipped(rel string) bool {
 
 func isPersonalPath(rel string) bool {
 	rel = filepath.ToSlash(rel)
-	if strings.HasPrefix(rel, "mine/leads/") || strings.HasPrefix(rel, "mine/asks/") || strings.HasPrefix(rel, "mine/bin/") || strings.HasPrefix(rel, "mine/notes/") {
+	if strings.HasPrefix(rel, "mine/leads/") || strings.HasPrefix(rel, "mine/asks/") || strings.HasPrefix(rel, "mine/bin/") || strings.HasPrefix(rel, "mine/notes/") || strings.HasPrefix(rel, "mine/before-") {
 		return true
 	}
-	if strings.HasPrefix(rel, "mods/arcadery/leads/") {
+	if strings.HasPrefix(rel, "mods/arcadery/leads/") || strings.HasPrefix(rel, "data/") || strings.HasPrefix(rel, "telemetry/") || strings.HasPrefix(rel, "layouts/.state/") {
+		return true
+	}
+	if strings.HasSuffix(rel, ".error") {
 		return true
 	}
 	if strings.HasPrefix(rel, "mine/pan/") {
@@ -81,7 +88,7 @@ func isPersonalPath(rel string) bool {
 		return true
 	}
 	switch rel {
-	case "AGENTS.local.md", "mine/on", "mine/mode", "mine/before-claude.json", "shared.json", "seen.json", "view.json", "window.json", "windows.json", "installed.json":
+	case "AGENTS.local.md", "mine/on", "mine/mode", "mine/skills-manifest.json", "shared.json", "seen.json", "view.json", "window.json", "windows.json", "installed.json":
 		return true
 	}
 	return false
@@ -98,6 +105,7 @@ func shouldIncludeInCleanExport(rel string) bool {
 		}
 	}
 	for _, prefix := range []string{
+		".github/",
 		"backgrounds/",
 		"docs/",
 		"mods/arcadery/",
@@ -113,16 +121,16 @@ func shouldIncludeInCleanExport(rel string) bool {
 }
 
 var (
-	privateUnixHomePat = regexp.MustCompile(`/Users/([A-Za-z0-9._-]+)/`)
-	privateWinHomePat  = regexp.MustCompile(`(?i)[A-Z]:\\Users\\([A-Za-z0-9._-]+)\\`)
+	privateUnixHomePat = regexp.MustCompile(`/(?:Users|home)/([A-Za-z0-9._-]+)/`)
+	privateWinHomePat  = regexp.MustCompile(`(?i)[A-Z]:[\\/]Users[\\/]([A-Za-z0-9._-]+)[\\/]`)
 	secretPatterns     = []*regexp.Regexp{
-		regexp.MustCompile(`gh[po]_[A-Za-z0-9]{20,}`),
+		regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`),
 		regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`),
 		regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{16,}`),
 		regexp.MustCompile(`sk-[A-Za-z0-9]{24,}`),
 		regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`),
 		regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
-		regexp.MustCompile(`-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`),
+		regexp.MustCompile(`-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----`),
 	}
 	neutralUserNames = map[string]bool{
 		"me": true, "person": true, "user": true, "you": true, "example": true, "alice": true, "bob": true,
@@ -218,6 +226,9 @@ func exportClean(srcRepo, destDir string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", rel, err)
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to export symlink %s", rel)
+		}
 		dstPath := filepath.Join(destDir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 			return err
@@ -246,23 +257,43 @@ func exportClean(srcRepo, destDir string) error {
 			return fmt.Errorf("git %s: %v\n%s", strings.Join(argv, " "), err, strings.TrimSpace(string(out)))
 		}
 	}
+	issues, err := checkClean(destDir)
+	if err != nil {
+		return fmt.Errorf("verify clean export: %w", err)
+	}
+	if len(issues) > 0 {
+		return fmt.Errorf("clean export failed self-check:\n  %s", strings.Join(issues, "\n  "))
+	}
 	return nil
 }
 
 func checkClean(repoDir string) ([]string, error) {
-	out, err := exec.Command("git", "-C", repoDir, "ls-files", "-z").Output()
+	out, err := exec.Command("git", "-C", repoDir, "ls-files", "-s", "-z").Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files %s: %w", repoDir, err)
 	}
 	tracked := map[string]bool{}
+	modes := map[string]string{}
 	var files []string
 	for _, raw := range strings.Split(string(out), "\x00") {
 		if raw == "" {
 			continue
 		}
-		rel := filepath.ToSlash(raw)
-		tracked[rel] = true
-		files = append(files, rel)
+		meta, pathPart, ok := strings.Cut(raw, "\t")
+		if !ok || pathPart == "" {
+			continue
+		}
+		fields := strings.Fields(meta)
+		mode := ""
+		if len(fields) > 0 {
+			mode = fields[0]
+		}
+		rel := filepath.ToSlash(pathPart)
+		if !tracked[rel] {
+			tracked[rel] = true
+			files = append(files, rel)
+		}
+		modes[rel] = mode
 	}
 	sort.Strings(files)
 
@@ -273,6 +304,10 @@ func checkClean(repoDir string) ([]string, error) {
 		}
 	}
 	for _, rel := range files {
+		if modes[rel] == "120000" {
+			issues = append(issues, fmt.Sprintf("%s:1: tracked symlink must not be committed (breaks Windows without admin)", rel))
+			continue
+		}
 		if isHerdrShipped(rel) {
 			issues = append(issues, fmt.Sprintf("%s:1: Herdr-shipped file must not be tracked in public repo", rel))
 			continue
@@ -285,17 +320,25 @@ func checkClean(repoDir string) ([]string, error) {
 			continue // contains intentional negative test fixture strings
 		}
 		full := filepath.Join(repoDir, filepath.FromSlash(rel))
+		if info, err := os.Lstat(full); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			issues = append(issues, fmt.Sprintf("%s:1: symlink must not be tracked in public repo", rel))
+			continue
+		}
 		data, err := os.ReadFile(full)
 		if err != nil || isBinaryBytes(data) {
 			continue
 		}
 		for i, line := range strings.Split(string(data), "\n") {
 			lineNo := i + 1
-			if m := privateUnixHomePat.FindStringSubmatch(line); len(m) > 1 && !neutralUserNames[strings.ToLower(m[1])] {
-				issues = append(issues, fmt.Sprintf("%s:%d: private macOS home path %q", rel, lineNo, m[0]))
+			for _, m := range privateUnixHomePat.FindAllStringSubmatch(line, -1) {
+				if len(m) > 1 && !neutralUserNames[strings.ToLower(m[1])] {
+					issues = append(issues, fmt.Sprintf("%s:%d: private Unix home path %q", rel, lineNo, m[0]))
+				}
 			}
-			if m := privateWinHomePat.FindStringSubmatch(line); len(m) > 1 && !neutralUserNames[strings.ToLower(m[1])] {
-				issues = append(issues, fmt.Sprintf("%s:%d: private Windows home path %q", rel, lineNo, m[0]))
+			for _, m := range privateWinHomePat.FindAllStringSubmatch(line, -1) {
+				if len(m) > 1 && !neutralUserNames[strings.ToLower(m[1])] {
+					issues = append(issues, fmt.Sprintf("%s:%d: private Windows home path %q", rel, lineNo, m[0]))
+				}
 			}
 			for _, pat := range secretPatterns {
 				if pat.MatchString(line) {

@@ -25,9 +25,9 @@ Terminal tool/shell permission prompts are **not** Ask cards: they remain inside
 
 ## Themes
 
-Arcadery ships three curated themes built on **Umbra 2.1.1** contrast rules:
+Arcadery ships three curated themes built on high-contrast dark and light surface rules:
 
-- **Umbra (dark, default):** Deep smoke canvas (`#090b0a`), dark translucent glass rails, and calm emerald accent (`#20b67e`).
+- **Dark (default):** Deep smoke canvas (`#090b0a`), dark translucent glass rails, and calm emerald accent (`#20b67e`).
 - **Cloud 9 (light):** Dimmed sky clouds with high-contrast deep teal/emerald ink (`#00552a`) so light mode stays comfortable over long sessions.
 - **Dawn (light):** Warm misty ridges with dimmed light surfaces.
 

@@ -13,6 +13,9 @@ func TestCleanExportAndCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := gitTopLevel(repo); err != nil {
+		t.Skipf("skipping clean export test outside a git checkout: %v", err)
+	}
 	dest := filepath.Join(t.TempDir(), "arc-clean")
 	if err := exportClean(repo, dest); err != nil {
 		t.Fatalf("exportClean failed: %v", err)
@@ -31,6 +34,15 @@ func TestCleanExportAndCheck(t *testing.T) {
 		"CLA.md",
 		"THIRD-PARTY-NOTICES.txt",
 		"CHANGELOG.md",
+		"SECURITY.md",
+		"CONTRIBUTING.md",
+		"CODE_OF_CONDUCT.md",
+		"SUPPORT.md",
+		".github/CODEOWNERS",
+		".github/pull_request_template.md",
+		".github/ISSUE_TEMPLATE/bug_report.yml",
+		".github/ISSUE_TEMPLATE/feature_request.yml",
+		".github/ISSUE_TEMPLATE/config.yml",
 		"docs/README.md",
 		"mine/templates/ROLE.md",
 		"mine/templates/shepherd-ROLE.md",
@@ -109,12 +121,25 @@ func TestCleanExportAndCheck(t *testing.T) {
 		}
 	}
 	addAndStage("mine/leak.txt", "line1\npath=/Users/jdoe/secret\n")
+	addAndStage("mine/leak-linux.txt", "ok=/Users/user/a real=/home/jdoe/secret\n")
+	addAndStage("mine/leak-win.txt", "ok=C:/Users/user/a real=C:/Users/jdoe/secret\n")
+	addAndStage("mine/leak-tokens.txt", "tok=ghu_1234567890123456789012345\n-----BEGIN ENCRYPTED PRIVATE KEY-----\n")
 	addAndStage("docs/leak.md", "line1\npath=/Users/jdoe/secret\n")
 	addAndStage("docs/media/leak.svg", "<svg><text>/Users/jdoe/secret</text></svg>\n")
 	addAndStage("mine/leads/alpha/MEMORY.md", "private\n")
+	addAndStage("mine/before-agy.json", "{}\n")
+	addAndStage("mine/skills-manifest.json", "{}\n")
+	addAndStage("mods/arcadery/main.error", "err\n")
+	addAndStage("data/local.db", "db\n")
 	addAndStage("AGENTS.local.md", "local notes\n")
 	addAndStage("frame/welcome/main.js", "herdr\n")
 	addAndStage("gpui-kit.d.ts", "types\n")
+	linkPath := filepath.Join(dest, "mine", "bad-link")
+	if err := os.Symlink("main.go", linkPath); err == nil {
+		if out, err := exec.Command("git", "-C", dest, "add", "-f", "mine/bad-link").CombinedOutput(); err != nil {
+			t.Fatalf("git add symlink: %v %s", err, out)
+		}
+	}
 
 	issues, err := checkClean(dest)
 	if err != nil {
@@ -123,16 +148,30 @@ func TestCleanExportAndCheck(t *testing.T) {
 	joined := strings.Join(issues, "\n")
 	for _, want := range []string{
 		"mine/leak.txt:2:",
+		"mine/leak-linux.txt:1:",
+		"mine/leak-win.txt:1:",
+		"mine/leak-tokens.txt:1:",
+		"mine/leak-tokens.txt:2:",
 		"docs/leak.md:2:",
 		"docs/media/leak.svg:1:",
 		"mine/leads/alpha/MEMORY.md",
+		"mine/before-agy.json",
+		"mine/skills-manifest.json",
+		"mods/arcadery/main.error",
+		"data/local.db",
 		"AGENTS.local.md",
 		"frame/welcome/main.js",
 		"gpui-kit.d.ts",
+		"mine/bad-link:1: tracked symlink",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("checkClean output missing %q:\n%s", want, joined)
 		}
+	}
+
+	// exportClean refuses tracked symlinks.
+	if err := exportClean(dest, filepath.Join(t.TempDir(), "arc-link-out")); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("exportClean on repo with symlink = %v, want symlink error", err)
 	}
 }
 

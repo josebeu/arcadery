@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & Troubleshooting
+    url: https://github.com/josebeu/arcadery/blob/main/docs/README.md
+    about: Browse the human user manual, walkthrough guides, and troubleshooting reference before opening an issue.
+  - name: Report a Security Vulnerability
+    url: https://github.com/josebeu/arcadery/security/advisories/new
+    about: Privately report security vulnerabilities via GitHub Private Vulnerability Reporting (see SECURITY.md).

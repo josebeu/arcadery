@@ -14,7 +14,7 @@ docs/
 ├── manual/          # Plain-language reference covering every feature, button, setting, and CLI command
 ├── guides/          # Step-by-step end-to-end visual walkthrough guides
 └── media/           # Sanitized PNG screenshots and inline animated WebP clips
-    └── readme/      # Flat Umbra 2.1.1 dark/light SVG brand and architecture assets for README.md
+    └── readme/      # Flat dark/light SVG brand and architecture assets for README.md
 ```
 
 ## Documentation Conventions
@@ -36,7 +36,7 @@ These conventions are the single source of truth for human docs and for automate
 4. [Roadmap (SemVer & Jira)](manual/roadmap.md) — Right panel, `+ New idea`, `Plan`, `Start`, RFC 2119 + GWT ready gate, and Jira Epics/Stories.
 5. [Delivery, Step Config, Skill Audit & Risk Warnings](manual/delivery-and-steps.md) — LifecycleRail, 7-stage diagram, per-step skills & confirmation diff, Discuss with Pan, experimental Skill Audit, and Start Risk Warnings.
 6. [Delivery Modes](manual/delivery-modes.md) — Pipeline, Multi-Harness, Single-Harness, recovery/takeover, and customizing display labels.
-7. [Asks, Themes & Keyboard Shortcuts](manual/asks-and-themes.md) — Structured agent decision cards, Umbra/Cloud 9/Dawn themes, and shortcuts.
+7. [Asks, Themes & Keyboard Shortcuts](manual/asks-and-themes.md) — Structured agent decision cards, Dark/Cloud 9/Dawn themes, and shortcuts.
 8. [CLI Reference](manual/cli-reference.md) — Complete reference of every user-facing `arcadery` subcommand.
 9. [Troubleshooting](manual/troubleshooting.md) — Mod errors, stuck planning marks, rebuild hook, harness limits, Windows, and safe rollbacks.
 10. [Standards, RFCs & Research Sources](manual/standards-and-sources.md) — Active v1.0.0 standards vs planned v1.2.0 CI gates, plus research and inspiration sources.

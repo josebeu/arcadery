@@ -120,7 +120,7 @@ func each(n int, f func(int)) {
 
 func field(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: mine field <file.png> [moment]")
+		return fmt.Errorf("usage: arcadery field <file.png> [moment]")
 	}
 	moment := 0.0
 	if len(args) > 1 {

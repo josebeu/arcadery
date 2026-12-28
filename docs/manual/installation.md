@@ -5,7 +5,7 @@ Arcadery runs on top of the [Herdr](https://herdr.dev) desktop app ([herdrdev/he
 ## Prerequisites
 
 - **Herdr desktop app** installed and opened at least once so its config folder exists (`~/.config/herdr-app` on macOS/Linux, `%USERPROFILE%\.config\herdr-app` on Windows).
-- **Go toolchain** (`go` 1.22+) to compile the helper binary `mine/bin/arcadery`.
+- **Go toolchain** (`go` 1.26+) to compile the helper binary `mine/bin/arcadery`.
 - **Git** (`git`) for project worktrees, history, and safe rollbacks.
 - **At least one supported AI coding harness CLI** installed and signed in:
   - Claude Code (`claude`)
@@ -13,6 +13,41 @@ Arcadery runs on top of the [Herdr](https://herdr.dev) desktop app ([herdrdev/he
   - Codex (`codex`)
   - Grok Build (`grok`)
   - OpenCode (`opencode`)
+
+## Get Arcadery
+
+Clone the repository and place Arcadery into Herdr's config folder. Existing `settings.json` and `keys.json` files are backed up first so you never lose prior Herdr settings.
+
+### macOS & Linux
+
+```sh
+git clone https://github.com/josebeu/arcadery.git /tmp/arcadery
+mkdir -p ~/.config/herdr-app
+for f in settings.json keys.json; do
+  [ -f "$HOME/.config/herdr-app/$f" ] && cp "$HOME/.config/herdr-app/$f" "$HOME/.config/herdr-app/$f.bak"
+done
+for item in README.md CHANGELOG.md LICENSE LICENSES CLA.md TRADEMARKS.md THIRD-PARTY-NOTICES.txt settings.json backgrounds docs layouts mine mods themes; do
+  cp -R "/tmp/arcadery/$item" ~/.config/herdr-app/
+done
+# Install macOS cmd-* bindings on macOS only (keeps Herdr's native ctrl-* bindings on Linux)
+[ "$(uname -s)" = "Darwin" ] && cp /tmp/arcadery/keys.json ~/.config/herdr-app/keys.json
+```
+
+> **Tip (git-tracked install):** If you want git-based rollbacks, `arcadery check-clean`, and the automatic rebuild hook below inside `~/.config/herdr-app`, copy `/tmp/arcadery/.git` (or initialize a local repo after copying) while keeping `.gitignore` in place so Herdr runtime state stays untracked.
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/josebeu/arcadery.git "$env:TEMP\arcadery"
+$dst = "$env:USERPROFILE\.config\herdr-app"
+New-Item -ItemType Directory -Force -Path $dst | Out-Null
+foreach ($f in @("settings.json", "keys.json")) {
+  if (Test-Path "$dst\$f") { Copy-Item "$dst\$f" "$dst\$f.bak" -Force }
+}
+foreach ($item in @("README.md","CHANGELOG.md","LICENSE","LICENSES","CLA.md","TRADEMARKS.md","THIRD-PARTY-NOTICES.txt","settings.json","backgrounds","docs","layouts","mine","mods","themes")) {
+  Copy-Item -Recurse -Force "$env:TEMP\arcadery\$item" "$dst\"
+}
+```
 
 ## Build the CLI Binary
 
@@ -23,8 +58,9 @@ Build `mine/bin/arcadery` atomically so any running session never sees a half-wr
 ```sh
 cd ~/.config/herdr-app
 go test -C mine ./...
-go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=$(git describe --tags --always 2>/dev/null || echo dev)" -o bin/new .
+go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=$(git describe --tags --always 2>/dev/null || echo v1.1.0)" -o bin/new .
 mv mine/bin/new mine/bin/arcadery
+./mine/bin/arcadery version
 ```
 
 ### Windows (PowerShell — Single-Harness without Admin Rights)
@@ -32,15 +68,10 @@ mv mine/bin/new mine/bin/arcadery
 Arcadery runs **Single-Harness** (`solo`) natively on Windows with Herdr and Claude Code without admin privileges or symlinks:
 
 ```powershell
-cd $env:USERPROFILE\.config\herdr-app
+cd "$env:USERPROFILE\.config\herdr-app"
 go test -C mine ./...
-go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.0.0" -o bin\arcadery.exe .
-```
-
-Verify the compiled version:
-
-```sh
-./mine/bin/arcadery version
+go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.1.0" -o bin\arcadery.exe .
+.\mine\bin\arcadery.exe version
 ```
 
 ## Initialize & Connect Harnesses

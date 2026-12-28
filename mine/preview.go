@@ -175,12 +175,14 @@ func previewArgs(args []string) (previewAsked, error) {
 
 // preview is one that is up: its folder and what runs in it.
 type preview struct {
-	home, app string // the folder that is its HOME, and Arcadery's place in it
-	env       []string
-	window    *exec.Cmd
-	died      chan struct{} // closed when the window's program ends
-	runner    *exec.Cmd
-	n         int
+	home, app    string // the folder that is its HOME, and Arcadery's place in it
+	env          []string
+	window       *exec.Cmd
+	died         chan struct{} // closed when the window's program ends
+	runner       *exec.Cmd
+	runnerCancel context.CancelFunc
+	runnerDone   chan struct{} // closed when the stand-in runner exits
+	n            int
 }
 
 func (a previewAsked) show(ctx context.Context, out io.Writer) (err error) {
@@ -326,7 +328,7 @@ func (p *preview) write(name, text string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(text), mode)
+	return replaceFile(path, []byte(text), mode)
 }
 
 // call runs a program of the preview's to its end.
@@ -518,7 +520,18 @@ func (p *preview) helper(ctx context.Context, checkout string) error {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		return err
 	}
-	build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(bin, arcaderyBinName()), ".")
+	ver := buildVersion
+	if out, err := exec.CommandContext(ctx, "git", "-C", checkout, "describe", "--tags", "--always").Output(); err == nil {
+		if v := strings.TrimSpace(string(out)); v != "" {
+			ver = v
+		}
+	}
+	args := []string{"build"}
+	if ver != "" && ver != "dev" {
+		args = append(args, "-ldflags", "-X main.buildVersion="+ver)
+	}
+	args = append(args, "-o", filepath.Join(bin, arcaderyBinName()), ".")
+	build := exec.CommandContext(ctx, "go", args...)
 	build.Dir = filepath.Join(checkout, "mine") // with the person's own build cache
 	if out, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("its helper doesn't build: %w\n%s", err, out)
@@ -535,11 +548,18 @@ func (p *preview) carry(a previewAsked) error {
 	}
 	pid, began := 0, ""
 	if a.alive {
-		p.runner = exec.Command(filepath.Join(p.app, "mine", "bin", arcaderyBinName()), "_preview-sleep", "3600")
+		p.runnerCtxStart()
 		if err := p.runner.Start(); err != nil {
+			p.runnerCancel()
+			p.runner, p.runnerCancel, p.runnerDone = nil, nil, nil
 			return err
 		}
-		go p.runner.Wait() // it is gone at once when Stop ends it
+		done := p.runnerDone
+		cmd := p.runner
+		go func() {
+			_ = cmd.Wait()
+			close(done)
+		}()
 		pid, began = p.runner.Process.Pid, beganAt(p.runner.Process.Pid)
 	}
 	out, version, err := previewRunFile(text, p.project(), pid, began)
@@ -547,6 +567,13 @@ func (p *preview) carry(a previewAsked) error {
 		return fmt.Errorf("%s: %w", a.run, err)
 	}
 	return os.WriteFile(filepath.Join(p.home, ".cache", "mine", "runs", "pan-"+version+".json"), out, 0o600)
+}
+
+func (p *preview) runnerCtxStart() {
+	ctx, cancel := context.WithCancel(context.Background())
+	p.runner = exec.CommandContext(ctx, filepath.Join(p.app, "mine", "bin", arcaderyBinName()), "_preview-sleep", "3600")
+	p.runnerCancel = cancel
+	p.runnerDone = make(chan struct{})
 }
 
 func previewRunFile(text []byte, folder string, pid int, began string) (out []byte, version string, err error) {
@@ -819,7 +846,11 @@ func (p *preview) errors() []string {
 		}
 		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".error") {
 			text, _ := os.ReadFile(path)
-			out = append(out, fmt.Sprintf("%s: %s", strings.TrimPrefix(path, p.app+"/"), strings.TrimSpace(string(text))))
+			rel, relErr := filepath.Rel(p.app, path)
+			if relErr != nil {
+				rel = path
+			}
+			out = append(out, fmt.Sprintf("%s: %s", filepath.ToSlash(rel), strings.TrimSpace(string(text))))
 		}
 		return nil
 	})
@@ -841,8 +872,11 @@ func (p *preview) end() {
 			<-p.died
 		}
 	}
-	if p.runner != nil {
-		p.runner.Process.Kill()
+	if p.runnerCancel != nil {
+		p.runnerCancel()
+		if p.runnerDone != nil {
+			<-p.runnerDone
+		}
 	}
 	p.call(context.Background(), 20*time.Second, "hc", "server", "stop")
 	for i := 0; i < 20 && os.RemoveAll(p.home) != nil; i++ { // something may still be writing its last
@@ -852,18 +886,35 @@ func (p *preview) end() {
 
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 
+func shellQuote(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // endCommand does by hand what end does.
 func (p *preview) endCommand() string {
 	pids := strconv.Itoa(p.window.Process.Pid)
-	if p.runner != nil {
-		pids += " " + strconv.Itoa(p.runner.Process.Pid)
+	if p.runner != nil && p.runner.Process != nil {
+		alive := true
+		if p.runnerDone != nil {
+			select {
+			case <-p.runnerDone:
+				alive = false
+			default:
+			}
+		}
+		if alive {
+			pids += " " + strconv.Itoa(p.runner.Process.Pid)
+		}
 	}
 	var env []string
 	for _, x := range p.env {
 		name, value, _ := strings.Cut(x, "=")
-		if (name == "HOME" || name == "HC_SESSION" || strings.HasPrefix(name, "XDG_")) && plainWord.MatchString(value) {
-			env = append(env, x)
+		if name == "HOME" || name == "HC_SESSION" || strings.HasPrefix(name, "XDG_") {
+			env = append(env, name+"="+shellQuote(value))
 		}
 	}
-	return fmt.Sprintf("kill %s; env -u HC_TERMINAL_ID %s hc server stop; rm -rf %s", pids, strings.Join(env, " "), p.home)
+	return fmt.Sprintf("kill %s; env -u HC_TERMINAL_ID %s hc server stop; rm -rf %s", pids, strings.Join(env, " "), shellQuote(p.home))
 }

@@ -1,0 +1,67 @@
+name: Bug report
+description: Report a defect in Arcadery's CLI, UI mods, layout, or documentation
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug in Arcadery. For security vulnerabilities, please follow [SECURITY.md](https://github.com/josebeu/arcadery/blob/main/SECURITY.md) instead of opening a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Arcadery version
+      description: Output of `arcadery version` (or commit SHA)
+      placeholder: "v1.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Active harness
+      options:
+        - Claude Code
+        - Antigravity
+        - Codex
+        - Grok Build
+        - OpenCode
+        - Multiple / Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands clicked or run
+      placeholder: |
+        1. Open Delivery view on ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or mod `*.error` output
+      description: Remove any personal paths, tokens, or secrets before pasting.
+      render: text

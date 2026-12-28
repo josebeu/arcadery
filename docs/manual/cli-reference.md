@@ -56,7 +56,7 @@ Run inside a project folder or pass `--folder <path>`:
 
 - `arcadery ask "<question>" [--why "<context>"] [--many] [--version <v>] --best "<opt>: <detail>" --option "<opt>: <detail>" [--and "..."]` — Present 1–4 structured multiple-choice questions to the user in Arcadery (`ask --list`, `ask --drop <id>`).
 - `arcadery prompts [--days N] [--fresh]` — Report 7-day average/median prompt size and cache-hit percentage per harness as JSON.
-- `arcadery preview <checkout> --panel <roadmap|delivery|overview> [--width <px>] [--do "<action>"]... [--shot <file.png>] [--roadmap <file>] [--run <file> [--alive]] [--mode <way>] [--keep]` — Open an isolated preview window against a checkout and capture screenshots without affecting live sessions.
+- `arcadery preview <checkout> --panel <roadmap|delivery|overview> [--width <px>] [--do "<action>"]... [--shot <file.png>] [--roadmap <file>] [--run <file> [--alive]] [--asks <file>] [--mode <way>] [--keep]` — Open an isolated preview window against a checkout and capture screenshots without affecting live sessions.
 - `arcadery open <https://...> | --app <name>` — Open an `http(s)` URL (or macOS application).
 - `arcadery export-clean <dir>` — Build a standalone clean git repository free of personal state, lead data, and Herdr-shipped files.
 - `arcadery check-clean [dir]` — Verify tracked files contain required legal notices and zero private home paths, personal lead/runtime files, secrets, or Herdr-shipped files.
