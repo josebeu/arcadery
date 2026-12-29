@@ -15,6 +15,8 @@ var requiredLegalFiles = []string{
 	"LICENSE",
 	"LICENSES/Elastic-2.0.txt",
 	"LICENSES/Apache-2.0.txt",
+	"LICENSES/OFL-1.1.txt",
+	"REUSE.toml",
 	"TRADEMARKS.md",
 	"CLA.md",
 	"THIRD-PARTY-NOTICES.txt",
@@ -24,6 +26,9 @@ var cleanIncludedRoots = []string{
 	"LICENSE",
 	"LICENSES/Elastic-2.0.txt",
 	"LICENSES/Apache-2.0.txt",
+	"LICENSES/OFL-1.1.txt",
+	"REUSE.toml",
+	".gitleaks.toml",
 	"TRADEMARKS.md",
 	"CLA.md",
 	"THIRD-PARTY-NOTICES.txt",
@@ -108,6 +113,7 @@ func shouldIncludeInCleanExport(rel string) bool {
 		".github/",
 		"backgrounds/",
 		"docs/",
+		"security/",
 		"mods/arcadery/",
 		"mods/arcadery-sidebar/",
 		"mods/arcadery-dialog/",
@@ -204,18 +210,26 @@ func exportClean(srcRepo, destDir string) error {
 		return err
 	}
 
-	out, err := exec.Command("git", "-C", srcRepo, "ls-files", "-z").Output()
+	out, err := exec.Command("git", "-C", srcRepo, "ls-files", "-s", "-z").Output()
 	if err != nil {
 		return fmt.Errorf("git ls-files %s: %w", srcRepo, err)
 	}
 	var copied int
-	for _, raw := range strings.Split(string(out), "\x00") {
-		if raw == "" {
+	for _, entry := range strings.Split(string(out), "\x00") {
+		if entry == "" {
 			continue
 		}
+		meta, raw, ok := strings.Cut(entry, "\t")
+		if !ok || raw == "" {
+			continue
+		}
+		mode := strings.Fields(meta)[0]
 		rel := filepath.ToSlash(raw)
 		if !shouldIncludeInCleanExport(rel) {
 			continue
+		}
+		if mode == "120000" {
+			return fmt.Errorf("refusing to export symlink %s", rel)
 		}
 		srcPath := filepath.Join(srcRepo, filepath.FromSlash(rel))
 		if rel == "mine/pan/ROLE.md" {

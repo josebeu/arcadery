@@ -1468,7 +1468,7 @@ func TestWorkflowContinuesAfterMainWasMergedIn(t *testing.T) {
 	st := s.version().get("stage").(*object)
 	s.clock, _ = time.Parse(time.RFC3339, st.text("since")) // the command has its own clock
 	s.clock = s.clock.Add(time.Minute)
-	gone := exec.Command("/usr/bin/true") // that runner was a process of its own, and is over
+	gone := helperExitOKCmd(t) // that runner was a process of its own, and is over
 	if err := gone.Run(); err != nil {
 		t.Fatal(err)
 	}
@@ -2678,7 +2678,7 @@ func TestWorkflowDoesNotLoopOnABuilderThatStops(t *testing.T) {
 // JCK-067: a runner that has handed its version over is not a runner that carries it.
 func TestOnlyARunnerAtWorkIsBusy(t *testing.T) {
 	newStand(t)
-	other := exec.Command("sleep", "60")
+	other := helperSleepCmd(t)
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -2699,7 +2699,7 @@ func TestOnlyARunnerAtWorkIsBusy(t *testing.T) {
 // another runner at once.
 func TestWorkflowStopsClosingWhenAnotherRunnerBegins(t *testing.T) {
 	s := newStand(t)
-	other := exec.Command("sleep", "60")
+	other := helperSleepCmd(t)
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -2966,10 +2966,11 @@ func TestWorkflowHearGrokSQLiteVerdict(t *testing.T) {
 			raw []byte
 		}{"kv:2", []byte(`{"role":"user","content":"(Barrage, ref r112)\nBuild"}`)},
 	)
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
+	sqlite := sqlite3Bin(t)
+	if out, err := exec.Command(sqlite, db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
 		t.Fatalf("wal pragma: %v %s", err, out)
 	}
-	reader := exec.Command("/usr/bin/sqlite3", db)
+	reader := exec.Command(sqlite, db)
 	readerIn, err := reader.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -2993,7 +2994,7 @@ func TestWorkflowHearGrokSQLiteVerdict(t *testing.T) {
 		t.Fatal(err)
 	}
 	verdictHex := strings.ToUpper(hex.EncodeToString([]byte(`{"role":"assistant","content":"BUILT ` + head + `"}`)))
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:3', X'"+verdictHex+"');").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite, db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:3', X'"+verdictHex+"');").CombinedOutput(); err != nil {
 		t.Fatalf("wal insert: %v %s", err, out)
 	}
 	if st, err := os.Stat(db + "-wal"); err != nil || st.Size() == 0 {

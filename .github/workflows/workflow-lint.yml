@@ -1,0 +1,104 @@
+name: Workflow Security Lint
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-workflows:
+    name: actionlint, zizmor & SHA-Pinning Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned actionlint and zizmor (SHA-256 verified)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          ZIZMOR_VERSION: "1.33.1"
+          ZIZMOR_SHA256: "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
+        run: |
+          tmp="$(mktemp -d)"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o "$tmp/actionlint.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/actionlint.tar.gz" -C "$tmp" actionlint
+          install -m 0755 "$tmp/actionlint" "$RUNNER_TEMP/actionlint"
+
+          curl -fsSL "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" -o "$tmp/zizmor.tar.gz"
+          echo "${ZIZMOR_SHA256}  $tmp/zizmor.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/zizmor.tar.gz" -C "$tmp"
+          zizmor_bin="$(find "$tmp" -type f -name zizmor | head -n 1)"
+          install -m 0755 "$zizmor_bin" "$RUNNER_TEMP/zizmor"
+          rm -rf "$tmp"
+
+      - name: Run actionlint
+        run: |
+          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+
+      - name: Run zizmor (offline static security audit)
+        run: |
+          "$RUNNER_TEMP/zizmor" --offline .github/workflows
+
+      - name: Deterministic SHA-pinning, permissions, and Dependabot cooldown audit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          workflows = sorted(Path(".github/workflows").glob("*.yml"))
+          if not workflows:
+              print("no workflows found under .github/workflows/", file=sys.stderr)
+              sys.exit(1)
+
+          uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)")
+          pinned_re = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$")
+          top_perms_re = re.compile(r"^permissions\s*:", re.MULTILINE)
+          bad_trigger_re = re.compile(r"^\s*pull_request_target\s*:", re.MULTILINE)
+
+          errors = []
+          uses_count = 0
+          for wf in workflows:
+              text = wf.read_text(encoding="utf-8")
+              if not top_perms_re.search(text):
+                  errors.append(f"{wf}: missing top-level permissions declaration")
+              if bad_trigger_re.search(text):
+                  errors.append(f"{wf}: unsafe pull_request_target trigger not allowed")
+              for lineno, line in enumerate(text.splitlines(), 1):
+                  m = uses_re.match(line)
+                  if not m:
+                      continue
+                  target = m.group(1).strip("'\"")
+                  if target.startswith("./"):
+                      continue
+                  uses_count += 1
+                  if not pinned_re.match(target):
+                      errors.append(f"{wf}:{lineno}: action not pinned to 40-hex commit SHA: {target}")
+
+          dep_path = Path(".github/dependabot.yml")
+          if not dep_path.is_file():
+              errors.append(".github/dependabot.yml: missing")
+          else:
+              dep = dep_path.read_text(encoding="utf-8")
+              if "github-actions" not in dep or "cooldown:" not in dep or "default-days:" not in dep:
+                  errors.append(".github/dependabot.yml: missing github-actions cooldown configuration")
+
+          if errors:
+              for e in errors:
+                  print(e, file=sys.stderr)
+              sys.exit(1)
+          print(f"Audited {len(workflows)} workflows ({uses_count} SHA-pinned uses:) and Dependabot cooldown.")
+          PY

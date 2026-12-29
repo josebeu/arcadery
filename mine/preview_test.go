@@ -115,13 +115,13 @@ func TestPreviewCopy(t *testing.T) {
 
 // A window that is kept goes on printing after the command has ended, so nothing it prints goes through it.
 func TestPreviewWindowPrintsIntoAFile(t *testing.T) {
-	p := &preview{home: t.TempDir(), env: os.Environ()}
-	if err := p.start("/bin/sh", "-c", "echo out; echo err >&2"); err != nil {
+	p := &preview{home: t.TempDir(), env: append(os.Environ(), "ARCADERY_TEST_HELPER=out-err")}
+	if err := p.start(os.Args[0], "-test.run=^TestHelperProcess$"); err != nil {
 		t.Fatal(err)
 	}
 	<-p.died
-	if p.said() != "out\nerr" {
-		t.Errorf("%q", p.said())
+	if got := strings.ReplaceAll(p.said(), "\r\n", "\n"); got != "out\nerr" {
+		t.Errorf("%q", got)
 	}
 	for _, x := range []any{p.window.Stdout, p.window.Stderr} {
 		if _, ok := x.(*os.File); !ok {

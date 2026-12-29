@@ -1,0 +1,13 @@
+title = "Arcadery Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic negative-test secret fixtures in mine/clean_test.go and scanner regex literal patterns in mine/clean.go"
+paths = [
+  '''^mine/clean_test\.go$''',
+]
+regexes = [
+  '''-----BEGIN \(\?:\\?\[A-Z0-9 \]\\?\+ \)\?PRIVATE KEY-----''',
+]

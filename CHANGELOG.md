@@ -1,5 +1,12 @@
 # What's new in Arcadery
 
+## 1.2.0 (2026-12-29)
+
+- Every release now comes as ready-made downloads for macOS, Linux and Windows, each with a checksum and a signed record of how it was built, so you can check that what you install is what was published.
+- Every change to Arcadery is now checked automatically before it goes in: that it builds and works on macOS, Linux and Windows, that it carries no secrets or private paths, that its licenses are in order, and that the links in the documentation work.
+- The README shows the state of those checks at a glance.
+- `arcadery docs-check` finds broken links and missing pictures in the documentation.
+
 ## 1.1.0 (2026-12-28)
 
 - Arcadery now has a complete human user manual under `docs/manual/` covering installation, Pan's Setup Wizard and Auto-map, Overview and the sidebar, SemVer and Jira roadmaps, Delivery step configuration, Skill Audit and risk warnings, delivery modes, Ask cards, themes, keyboard shortcuts, CLI commands, troubleshooting, and the open standards and research behind Arcadery.

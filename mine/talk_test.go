@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func makeGrokSQLite(t *testing.T, home, id string, blobs ...struct {
 		h := strings.ToUpper(hex.EncodeToString(b.raw))
 		sql.WriteString("INSERT OR REPLACE INTO cursorDiskKV (key, value) VALUES ('" + b.key + "', X'" + h + "');\n")
 	}
-	cmd := exec.Command("/usr/bin/sqlite3", db)
+	cmd := exec.Command(sqlite3Bin(t), db)
 	cmd.Stdin = strings.NewReader(sql.String())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 setup: %v: %s", err, out)
@@ -103,10 +104,11 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 	)
 	// Switch to WAL mode and hold an open reader transaction so the subsequent write stays
 	// uncheckpointed in session.sqlite-wal only.
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
+	sqlite := sqlite3Bin(t)
+	if out, err := exec.Command(sqlite, db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
 		t.Fatalf("wal pragma: %v %s", err, out)
 	}
-	reader := exec.Command("/usr/bin/sqlite3", db)
+	reader := exec.Command(sqlite, db)
 	readerIn, err := reader.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +133,7 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 	}
 
 	assistantHex := strings.ToUpper(hex.EncodeToString([]byte(`{"role":"assistant","content":"BUILT abcdef123456"}`)))
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+assistantHex+"');").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite, db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+assistantHex+"');").CombinedOutput(); err != nil {
 		t.Fatalf("wal insert: %v %s", err, out)
 	}
 
@@ -140,7 +142,7 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 		t.Fatalf("expected non-empty WAL file %s, got stat=%v err=%v", walPath, st, err)
 	}
 	// Confirm immutable=1 truly cannot see the WAL-only row.
-	immOut, _ := exec.Command("/usr/bin/sqlite3", "-readonly", "-json", "file:"+db+"?immutable=1", "select key from cursorDiskKV where key='kv:2'").Output()
+	immOut, _ := exec.Command(sqlite, "-readonly", "-json", "file:"+db+"?immutable=1", "select key from cursorDiskKV where key='kv:2'").Output()
 	if strings.Contains(string(immOut), "kv:2") {
 		t.Fatalf("immutable=1 unexpectedly saw kv:2; test did not isolate verdict in WAL")
 	}
@@ -152,6 +154,9 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 }
 
 func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX directory permission test requires Unix")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permissions")
 	}
@@ -163,10 +168,11 @@ func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
 			raw []byte
 		}{"kv:1", []byte(`{"role":"user","content":"old"}`)},
 	)
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
+	sqlite := sqlite3Bin(t)
+	if out, err := exec.Command(sqlite, db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
 		t.Fatalf("wal pragma: %v %s", err, out)
 	}
-	reader := exec.Command("/usr/bin/sqlite3", db)
+	reader := exec.Command(sqlite, db)
 	readerIn, err := reader.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +196,7 @@ func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	newHex := strings.ToUpper(hex.EncodeToString([]byte(`{"role":"assistant","content":"BUILT new"}`)))
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+newHex+"');").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite, db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+newHex+"');").CombinedOutput(); err != nil {
 		t.Fatalf("wal insert: %v %s", err, out)
 	}
 	// Remove -shm and make dir read-only so plain sqlite3 -readonly -json fails while -wal is non-empty.

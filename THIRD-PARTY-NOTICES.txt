@@ -44,3 +44,20 @@ upstream licenses (see Herdr's icons/LICENSES.md).
 Arcadery's Go CLI (mine/) uses the Go standard library (BSD-3-Clause).
 Any third-party Go modules added in go.mod will be audited and listed
 automatically by the license compliance CI gate.
+
+------------------------------------------------------------------------
+4. Bundled Fonts — SIL Open Font License 1.1 (OFL-1.1)
+------------------------------------------------------------------------
+Arcadery bundles six TrueType font files in mods/arcadery/fonts/ under
+the SIL Open Font License 1.1 (full text in LICENSES/OFL-1.1.txt;
+SPDX: OFL-1.1, declared in REUSE.toml):
+
+  - Atkinson Hyperlegible (atkinson-400.ttf, atkinson-700.ttf)
+    Braille Institute of America — SIL Open Font License 1.1 (OFL-1.1)
+  - DM Mono (dm-mono-400.ttf, dm-mono-500.ttf)
+    Colophon Foundry / Google Fonts — SIL Open Font License 1.1 (OFL-1.1)
+  - Plus Jakarta Sans (jakarta-700.ttf, jakarta-800.ttf)
+    Tokotype Foundry — SIL Open Font License 1.1 (OFL-1.1)
+
+These font files are redistributed unmodified under OFL-1.1 and are not
+covered by Elastic-2.0.

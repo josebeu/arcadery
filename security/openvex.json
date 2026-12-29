@@ -1,0 +1,30 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/josebeu/arcadery/security/openvex/2026-12-29",
+  "author": "Josebeu <https://josebeu.com>",
+  "role": "Maintainer",
+  "timestamp": "2026-12-29T00:00:00Z",
+  "version": 1,
+  "tooling": "manual",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "NO-ACTIVE-THIRD-PARTY-GO-DEPS",
+        "description": "Arcadery's Go CLI helper (module mine) uses only the Go standard library (go.mod has zero external require directives). Vulnerability triage statements for Go stdlib CVEs affecting supported release lines are recorded here as assessed."
+      },
+      "products": [
+        {
+          "@id": "pkg:github/josebeu/arcadery",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/mine"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "Arcadery builds with Go 1.26 standard library only and zero external Go module dependencies."
+    }
+  ]
+}

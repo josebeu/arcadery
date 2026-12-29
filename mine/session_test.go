@@ -62,7 +62,7 @@ insert into conversation_summaries values('c1', '', '["file:///p"]', '2026-12-14
 insert into conversation_summaries values('c2', 'c1', '[]', '2026-12-14 10:16:00');
 insert into conversation_summaries values('c4', 'c2', '[]', '2026-12-14 10:16:00');
 insert into conversation_summaries values('c3', '', '["file:///p"]', '2026-12-14 10:17:00');`
-	if out, err := exec.Command("sqlite3", db, sql).CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite3Bin(t), db, sql).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3: %v %s", err, out)
 	}
 	line := func(at string, in, cached, out int) string {

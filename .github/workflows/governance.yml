@@ -1,0 +1,159 @@
+name: Governance, DCO & CLA
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: governance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: Governance, Notices, DCO & CLA
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify required legal, governance, and attribution files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          errors = []
+          required_files = [
+              "LICENSE",
+              "LICENSES/Elastic-2.0.txt",
+              "LICENSES/Apache-2.0.txt",
+              "LICENSES/OFL-1.1.txt",
+              "CLA.md",
+              "TRADEMARKS.md",
+              "CONTRIBUTING.md",
+              "CODE_OF_CONDUCT.md",
+              "SECURITY.md",
+              "SUPPORT.md",
+              "THIRD-PARTY-NOTICES.txt",
+          ]
+          for rel in required_files:
+              if not Path(rel).is_file():
+                  errors.append(f"missing required governance/legal file: {rel}")
+
+          adapted_sidebar = [
+              "mods/arcadery-sidebar/spaces.js",
+              "mods/arcadery-sidebar/agents.js",
+              "mods/arcadery-sidebar/sidebar.js",
+              "mods/arcadery-sidebar/menus.js",
+              "mods/arcadery-sidebar/main.js",
+          ]
+          for rel in adapted_sidebar:
+              p = Path(rel)
+              if not p.is_file():
+                  errors.append(f"missing adapted sidebar file: {rel}")
+                  continue
+              head = p.read_text(encoding="utf-8")[:300]
+              if "Apache-2.0" not in head or "Modified" not in head:
+                  errors.append(f"{rel}: missing Apache-2.0 §4(b) modification header")
+
+          notices_path = Path("THIRD-PARTY-NOTICES.txt")
+          if notices_path.is_file():
+              notices = notices_path.read_text(encoding="utf-8")
+              for token in [
+                  "Herdr",
+                  "Apache License 2.0",
+                  "OFL-1.1",
+                  "Atkinson Hyperlegible",
+                  "DM Mono",
+                  "Plus Jakarta Sans",
+                  "Go Standard Library",
+              ]:
+                  if token not in notices:
+                      errors.append(f"THIRD-PARTY-NOTICES.txt: missing required attribution {token!r}")
+
+          if errors:
+              for e in errors:
+                  print(e, file=sys.stderr)
+              sys.exit(1)
+          print("Verified all governance files, Apache-2.0 §4(b) headers, and THIRD-PARTY-NOTICES.txt attributions.")
+          PY
+
+      - name: Verify PR DCO Signed-off-by trailers and verbatim CLA confirmation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          repo = os.environ["REPO"]
+          pr_num = os.environ["PR_NUMBER"]
+          cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
+          dco_re = re.compile(r"(?m)^Signed-off-by:\s+\S.+\s+<[^<>\s@]+@[^<>\s@]+>\s*$")
+
+          def gh_json(endpoint, paginate=False):
+              cmd = ["gh", "api", endpoint]
+              if paginate:
+                  cmd.extend(["--paginate", "--slurp"])
+              out = subprocess.check_output(cmd, text=True)
+              data = json.loads(out)
+              if paginate:
+                  flat = []
+                  for page in data:
+                      if isinstance(page, list):
+                          flat.extend(page)
+                      else:
+                          flat.append(page)
+                  return flat
+              return data
+
+          pr = gh_json(f"repos/{repo}/pulls/{pr_num}")
+          author = (pr.get("user") or {}).get("login", "")
+          body = pr.get("body") or ""
+          commits = gh_json(f"repos/{repo}/pulls/{pr_num}/commits", paginate=True)
+          comments = gh_json(f"repos/{repo}/issues/{pr_num}/comments", paginate=True)
+
+          errors = []
+          if not commits:
+              errors.append("PR has no commits to verify for DCO")
+          for c in commits:
+              sha = c.get("sha", "")[:12]
+              msg = (c.get("commit") or {}).get("message", "")
+              if not dco_re.search(msg):
+                  errors.append(f"commit {sha}: missing DCO trailer 'Signed-off-by: Name <email>'")
+
+          cla_ok = cla_phrase in body
+          if not cla_ok:
+              for cm in comments:
+                  if (cm.get("user") or {}).get("login", "") == author and cla_phrase in (cm.get("body") or ""):
+                      cla_ok = True
+                      break
+          if not cla_ok:
+              errors.append(
+                  f"PR #{pr_num} (author @{author}): missing verbatim CLA confirmation in PR body or author comment: {cla_phrase}"
+              )
+
+          if errors:
+              for e in errors:
+                  print(e, file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified DCO on {len(commits)} commit(s) and verbatim CLA acceptance by @{author}.")
+          PY

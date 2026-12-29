@@ -54,7 +54,7 @@ func TestStepTokensFromAllAgents(t *testing.T) {
 insert into conversation_summaries values('c1', '', '["file://` + proj + `"]', '2026-12-12 22:15:00');
 insert into conversation_summaries values('c2', 'c1', '[]', '2026-12-12 22:16:00');
 insert into conversation_summaries values('c3', '', '["file://` + other + `"]', '2026-12-12 22:17:00');`
-	if out, err := exec.Command("sqlite3", db, sql).CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite3Bin(t), db, sql).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 setup: %v %s", err, out)
 	}
 	os.WriteFile(filepath.Join(agyDir, "brain", "c1", ".system_generated", "logs", "transcript.jsonl"), []byte(

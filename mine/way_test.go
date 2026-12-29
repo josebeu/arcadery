@@ -977,7 +977,7 @@ func TestAMadeUpSessionIsRefused(t *testing.T) {
 	os.MkdirAll(filepath.Dir(db), 0o755)
 	sql := func(text string) {
 		t.Helper()
-		if out, err := exec.Command("/usr/bin/sqlite3", db, text).CombinedOutput(); err != nil {
+		if out, err := exec.Command(sqlite3Bin(t), db, text).CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
@@ -1038,7 +1038,7 @@ func TestSoloOnAntigravity(t *testing.T) {
 	runSQL := func(q string) {
 		t.Helper()
 		os.MkdirAll(agyDir, 0o755)
-		if out, err := exec.Command("sqlite3", db, q).CombinedOutput(); err != nil {
+		if out, err := exec.Command(sqlite3Bin(t), db, q).CombinedOutput(); err != nil {
 			t.Fatalf("sqlite3 %s: %v (%s)", q, err, out)
 		}
 	}
@@ -1112,7 +1112,7 @@ func TestAgySoloReviewPrefersFullTranscript(t *testing.T) {
 	agyDir := filepath.Join(s.home, ".gemini", "antigravity-cli")
 	os.MkdirAll(agyDir, 0o755)
 	db := filepath.Join(agyDir, "conversation_summaries.db")
-	if out, err := exec.Command("sqlite3", db,
+	if out, err := exec.Command(sqlite3Bin(t), db,
 		`create table conversation_summaries (conversation_id text, parent_conversation_id text, workspace_uris text, last_modified_time datetime);
 		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '["file://`+s.dir+`"]', '2026-12-26 21:00:00');`,
 	).CombinedOutput(); err != nil {

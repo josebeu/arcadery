@@ -23,7 +23,16 @@ Designed for structured software and AI engineering: SDLC-native, spec-driven, h
   <a href="#license"><strong>License</strong></a>
 </p>
 
-<!-- Reserved for 1.2.0 ARC-212 native GitHub Actions workflow status badge strip -->
+<p>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/ci.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/privacy.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/privacy.yml/badge.svg?branch=main" alt="Privacy &amp; Secrets"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/codeql.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL &amp; govulncheck"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/license.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/license.yml/badge.svg?branch=main" alt="License &amp; REUSE"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/scorecard.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/scorecard.yml/badge.svg?branch=main" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/workflow-lint.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/workflow-lint.yml/badge.svg?branch=main" alt="Workflow Security Lint"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/governance.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/governance.yml/badge.svg?branch=main" alt="Governance, DCO &amp; CLA"></a>
+  <a href="https://github.com/josebeu/arcadery/actions/workflows/docs.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/docs.yml/badge.svg?branch=main" alt="Docs Validation"></a>
+</p>
 
 </div>
 
@@ -73,7 +82,7 @@ done
 
 # 3. Build the native Go CLI atomically
 cd ~/.config/herdr-app
-go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.1.0" -o bin/new .
+go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.2.0" -o bin/new .
 mv mine/bin/new mine/bin/arcadery
 
 # 4. Scaffold Pan's workspace and connect harness status lines + managed skills (zero symlinks)
@@ -173,7 +182,7 @@ Switch anytime from the sidebar **Theme** button. Light themes are intentionally
 
 ## Standards, Resources &amp; References
 
-Arcadery separates standards **actively enforced today (v1.0+)** from **planned v1.2.0 CI &amp; compliance gates**. Full detail: [docs/manual/standards-and-sources.md](docs/manual/standards-and-sources.md).
+Arcadery enforces core engineering standards in its native Go helper (**v1.0+**) and automated GitHub Actions CI, security, compliance, and provenance gates (**v1.2.0+**, zero external accounts). Full detail: [docs/manual/standards-and-sources.md](docs/manual/standards-and-sources.md).
 
 ### Standards &amp; RFCs Matched Today (v1.0+)
 
@@ -183,16 +192,17 @@ Arcadery separates standards **actively enforced today (v1.0+)** from **planned 
 - [RFC 3339](https://datatracker.ietf.org/doc/html/rfc3339) — Strict UTC timestamps across stage history, planning marks, Ask records, and runner state.
 - [Keep a Changelog](https://keepachangelog.com/) — Human-readable `CHANGELOG.md` headings verified before closing SemVer releases.
 - [WCAG 2.1 Contrast Guidelines](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html) — Verified contrast targets (`7:1` body/muted, `5:1` accents, `4.5:1` light-theme terminal `minimum_contrast`, `3:1` control edges via `TestLightThemesRead`).
-- [SPDX License Identifiers](https://spdx.org/licenses/) ([Elastic-2.0](https://spdx.org/licenses/Elastic-2.0.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html)) — Machine-readable license files, `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and Apache-2.0 §4(b) modification notices verified by `TestCleanExportAndCheck`.
+- [SPDX License Identifiers](https://spdx.org/licenses/) ([Elastic-2.0](https://spdx.org/licenses/Elastic-2.0.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html), [OFL-1.1](https://spdx.org/licenses/OFL-1.1.html)) — Machine-readable license files, `REUSE.toml`, `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and Apache-2.0 §4(b) modification notices verified by `TestCleanExportAndCheck`.
 - [Agent Skills Open Format](https://agentskills.io/) — Portable `SKILL.md` skills synced across harnesses without modifying original user or company skill files.
 
-### Planned CI, Security &amp; Compliance Gates (v1.2.0)
+### Active CI, Security, Compliance &amp; Provenance Gates (v1.2.0+)
 
-- [REUSE Specification](https://reuse.software/spec/) — Automated SPDX license and copyright header linting.
-- [Developer Certificate of Origin (DCO)](https://developercertificate.org/) — Repo-local `Signed-off-by` trailer and `CLA.md` PR verification.
-- [OpenSSF Scorecard](https://scorecard.dev/) — GitHub-local SARIF workflow linting alongside `zizmor`, `actionlint`, and SHA-pinned GitHub Actions.
-- [GitHub CodeQL](https://codeql.github.com/), [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), and [Gitleaks](https://github.com/gitleaks/gitleaks) — Static analysis, Go symbol-level vulnerability checks, and secret scanning.
-- [CycloneDX SBOM](https://cyclonedx.org/), [OpenVEX](https://openvex.dev/), [EU Cyber Resilience Act (CRA)](https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act), and [GitHub Artifact Attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) — Reproducible Go builds (`-trimpath`, `-buildid=`, `CGO_ENABLED=0`) with native provenance and vulnerability triage.
+- [REUSE Specification](https://reuse.software/spec/) — Automated SPDX license and copyright linting (`license.yml`, `REUSE.toml`, `LICENSES/OFL-1.1.txt`) plus Go stdlib-only and bundled font checks.
+- [Developer Certificate of Origin (DCO)](https://developercertificate.org/) — Repo-local `Signed-off-by` trailer, verbatim `CLA.md` PR verification, and legal/notice checks (`governance.yml`).
+- [OpenSSF Scorecard](https://scorecard.dev/) — GitHub-local SARIF analysis (`scorecard.yml`, `publish_results: false`) paired with `actionlint`, `zizmor`, and 40-hex SHA-pinning enforcement (`workflow-lint.yml`) plus Dependabot 7-day cooldown (`.github/dependabot.yml`).
+- [GitHub CodeQL](https://codeql.github.com/), [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), and [Gitleaks](https://github.com/gitleaks/gitleaks) — Static analysis (`go` + `javascript-typescript`), Go symbol-level vulnerability SARIF (`codeql.yml`), and secret/privacy scanning (`privacy.yml`, `.gitleaks.toml`).
+- [CycloneDX SBOM](https://cyclonedx.org/), [OpenVEX](https://openvex.dev/), [EU Cyber Resilience Act (CRA)](https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act), and [GitHub Artifact Attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) — Bit-for-bit reproducible Go builds (`-trimpath`, `-buildvcs=false`, `-buildid=`, `CGO_ENABLED=0`), `security/openvex.json`, `SHA256SUMS.txt`, CycloneDX 1.5 SBOMs, and native provenance attestations (`release.yml`).
+- **Cross-Platform CI &amp; Documentation Validation** — 3-OS Go matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`) + JS/JSON mod validation (`ci.yml`) and deterministic docs/link/media validation (`arcadery docs-check`, `docs.yml`).
 
 ### Research, Decisions &amp; Inspiration
 
@@ -244,6 +254,7 @@ Run via `mine/bin/arcadery` (full flag reference in [docs/manual/cli-reference.m
 - `arcadery ask` — Put structured decisions with options to the user in the UI.
 - `arcadery on <agent>` — Move Pan and the shepherds between `claude`, `agy`, `codex`, `grok`, and `opencode`.
 - `arcadery check-clean` — Verify tracked files contain no private paths, secrets, or upstream Herdr files.
+- `arcadery docs-check` — Verify canonical `docs/` structure, kebab-case naming, relative links/anchors, and media limits.
 
 </details>
 

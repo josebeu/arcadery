@@ -60,3 +60,4 @@ Run inside a project folder or pass `--folder <path>`:
 - `arcadery open <https://...> | --app <name>` — Open an `http(s)` URL (or macOS application).
 - `arcadery export-clean <dir>` — Build a standalone clean git repository free of personal state, lead data, and Herdr-shipped files.
 - `arcadery check-clean [dir]` — Verify tracked files contain required legal notices and zero private home paths, personal lead/runtime files, secrets, or Herdr-shipped files.
+- `arcadery docs-check [dir]` — Validate the canonical `docs/` structure, lowercase kebab-case filenames, relative links and `#fragment` anchors (Markdown headings and HTML `id` attributes), image URL policy, PNG size (`<= 1 MB`), and WebP headers/size (`<= 2 MB`).

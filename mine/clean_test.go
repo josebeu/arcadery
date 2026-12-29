@@ -1,9 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -30,6 +34,10 @@ func TestCleanExportAndCheck(t *testing.T) {
 		"LICENSE",
 		"LICENSES/Elastic-2.0.txt",
 		"LICENSES/Apache-2.0.txt",
+		"LICENSES/OFL-1.1.txt",
+		"REUSE.toml",
+		".gitleaks.toml",
+		"security/openvex.json",
 		"TRADEMARKS.md",
 		"CLA.md",
 		"THIRD-PARTY-NOTICES.txt",
@@ -134,11 +142,16 @@ func TestCleanExportAndCheck(t *testing.T) {
 	addAndStage("AGENTS.local.md", "local notes\n")
 	addAndStage("frame/welcome/main.js", "herdr\n")
 	addAndStage("gpui-kit.d.ts", "types\n")
-	linkPath := filepath.Join(dest, "mine", "bad-link")
-	if err := os.Symlink("main.go", linkPath); err == nil {
-		if out, err := exec.Command("git", "-C", dest, "add", "-f", "mine/bad-link").CombinedOutput(); err != nil {
-			t.Fatalf("git add symlink: %v %s", err, out)
-		}
+	// Stage a tracked git symlink (mode 120000) via git update-index so this works on unprivileged Windows too.
+	hashCmd := exec.Command("git", "-C", dest, "hash-object", "-w", "--stdin")
+	hashCmd.Stdin = strings.NewReader("main.go")
+	blobOut, err := hashCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git hash-object: %v %s", err, blobOut)
+	}
+	blob := strings.TrimSpace(string(blobOut))
+	if out, err := exec.Command("git", "-C", dest, "update-index", "--add", "--cacheinfo", "120000,"+blob+",mine/bad-link").CombinedOutput(); err != nil {
+		t.Fatalf("git update-index symlink: %v %s", err, out)
 	}
 
 	issues, err := checkClean(dest)
@@ -173,6 +186,24 @@ func TestCleanExportAndCheck(t *testing.T) {
 	if err := exportClean(dest, filepath.Join(t.TempDir(), "arc-link-out")); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Errorf("exportClean on repo with symlink = %v, want symlink error", err)
 	}
+
+	// Removing REUSE.toml or LICENSES/OFL-1.1.txt makes checkClean fail.
+	for _, legal := range []string{"REUSE.toml", "LICENSES/OFL-1.1.txt"} {
+		cleanCopy := filepath.Join(t.TempDir(), "arc-legal-"+strings.ReplaceAll(legal, "/", "_"))
+		if err := exportClean(repo, cleanCopy); err != nil {
+			t.Fatalf("exportClean %s: %v", legal, err)
+		}
+		if out, err := exec.Command("git", "-C", cleanCopy, "rm", "-f", legal).CombinedOutput(); err != nil {
+			t.Fatalf("git rm %s: %v %s", legal, err, out)
+		}
+		issues, err := checkClean(cleanCopy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(issues, "\n"), legal+":1: missing required legal/notice file") {
+			t.Errorf("removing %s did not trigger missing required legal file error:\n%s", legal, strings.Join(issues, "\n"))
+		}
+	}
 }
 
 func TestBuildVersionDefaultAndLdflags(t *testing.T) {
@@ -180,6 +211,9 @@ func TestBuildVersionDefaultAndLdflags(t *testing.T) {
 		t.Errorf("default buildVersion = %q, want dev", buildVersion)
 	}
 	bin := filepath.Join(t.TempDir(), "arcadery-ver")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	cmd := exec.Command("go", "build", "-ldflags", "-X main.buildVersion=v0.8.0-test", "-o", bin, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build with ldflags failed: %v\n%s", err, out)
@@ -190,5 +224,73 @@ func TestBuildVersionDefaultAndLdflags(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(out)); got != "v0.8.0-test" {
 		t.Errorf("arcadery version = %q, want v0.8.0-test", got)
+	}
+}
+
+func TestReproducibleBuild(t *testing.T) {
+	buildTo := func(dir string) string {
+		t.Helper()
+		bin := filepath.Join(dir, "arcadery")
+		if runtime.GOOS == "windows" {
+			bin += ".exe"
+		}
+		cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false",
+			"-ldflags=-s -w -buildid= -X main.buildVersion=v1.2.0-repro",
+			"-o", bin, ".")
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("reproducible go build failed: %v\n%s", err, out)
+		}
+		data, err := os.ReadFile(bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		return hex.EncodeToString(sum[:])
+	}
+	sumA := buildTo(t.TempDir())
+	sumB := buildTo(t.TempDir())
+	if sumA != sumB {
+		t.Fatalf("reproducible builds diverged: %s != %s", sumA, sumB)
+	}
+}
+
+func TestOpenVEXDocumentValid(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "security", "openvex.json"))
+	if err != nil {
+		t.Fatalf("read security/openvex.json: %v", err)
+	}
+	var doc struct {
+		Context    string `json:"@context"`
+		ID         string `json:"@id"`
+		Author     string `json:"author"`
+		Timestamp  string `json:"timestamp"`
+		Version    int    `json:"version"`
+		Statements []struct {
+			Vulnerability struct {
+				Name string `json:"name"`
+			} `json:"vulnerability"`
+			Products []struct {
+				ID string `json:"@id"`
+			} `json:"products"`
+			Status string `json:"status"`
+		} `json:"statements"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("parse security/openvex.json: %v", err)
+	}
+	if doc.Context != "https://openvex.dev/ns/v0.2.0" {
+		t.Errorf("@context = %q, want https://openvex.dev/ns/v0.2.0", doc.Context)
+	}
+	if doc.ID == "" || doc.Author == "" || doc.Timestamp == "" || doc.Version < 1 {
+		t.Errorf("missing required OpenVEX header fields: %+v", doc)
+	}
+	if len(doc.Statements) == 0 {
+		t.Fatalf("expected at least one OpenVEX statement")
+	}
+	for i, st := range doc.Statements {
+		if st.Vulnerability.Name == "" || len(st.Products) == 0 || st.Status == "" {
+			t.Errorf("statement[%d] missing required fields: %+v", i, st)
+		}
 	}
 }

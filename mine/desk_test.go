@@ -8,20 +8,127 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
+// TestHelperProcess serves as a cross-platform child process for tests (sleep, output, hc shims).
+func TestHelperProcess(t *testing.T) {
+	mode := os.Getenv("ARCADERY_TEST_HELPER")
+	if mode == "" {
+		return
+	}
+	var args []string
+	for i, a := range os.Args {
+		if a == "--" {
+			args = os.Args[i+1:]
+			break
+		}
+	}
+	switch mode {
+	case "sleep":
+		time.Sleep(60 * time.Second)
+		os.Exit(0)
+	case "out-err":
+		fmt.Fprintln(os.Stdout, "out")
+		fmt.Fprintln(os.Stderr, "err")
+		os.Exit(0)
+	case "held-hc":
+		started := os.Getenv("ARCADERY_HELPER_STARTED")
+		release := os.Getenv("ARCADERY_HELPER_RELEASE")
+		_ = os.WriteFile(started, []byte(strings.Join(args, " ")+"\n"), 0o644)
+		for {
+			if _, err := os.Stat(release); err == nil {
+				os.Exit(0)
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	case "instant-ok":
+		os.Exit(0)
+	case "instant-fail":
+		fmt.Fprintln(os.Stderr, os.Getenv("ARCADERY_HELPER_STDERR"))
+		os.Exit(1)
+	case "record-hc":
+		line := os.Getenv("HC_TERMINAL_ID") + "|" + strings.Join(args, " ") + "\n"
+		_ = os.WriteFile(filepath.Join(os.Getenv("HOME"), "sent"), []byte(line), 0o644)
+		os.Exit(0)
+	default:
+		fmt.Fprintf(os.Stderr, "unknown ARCADERY_TEST_HELPER mode: %s\n", mode)
+		os.Exit(2)
+	}
+}
+
+func helperSleepCmd(t *testing.T) *exec.Cmd {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+	cmd.Env = append(os.Environ(), "ARCADERY_TEST_HELPER=sleep")
+	return cmd
+}
+
+func helperExitOKCmd(t *testing.T) *exec.Cmd {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+	cmd.Env = append(os.Environ(), "ARCADERY_TEST_HELPER=instant-ok")
+	return cmd
+}
+
+func sqlite3Bin(t *testing.T) string {
+	t.Helper()
+	if p, err := exec.LookPath("sqlite3"); err == nil {
+		return p
+	}
+	if _, err := os.Stat("/usr/bin/sqlite3"); err == nil {
+		return "/usr/bin/sqlite3"
+	}
+	t.Skip("sqlite3 CLI not available on this host")
+	return ""
+}
+
+func writeHCShim(t *testing.T, dir, mode string, extraEnv ...string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		var b strings.Builder
+		b.WriteString("@echo off\r\n")
+		b.WriteString("set \"ARCADERY_TEST_HELPER=" + mode + "\"\r\n")
+		for _, kv := range extraEnv {
+			b.WriteString("set \"" + kv + "\"\r\n")
+		}
+		b.WriteString("\"" + os.Args[0] + "\" -test.run=^TestHelperProcess$ -- %*\r\n")
+		writeFile(t, filepath.Join(dir, "hc.cmd"), b.String())
+		return
+	}
+	var b strings.Builder
+	b.WriteString("#!/bin/sh\n")
+	b.WriteString("export ARCADERY_TEST_HELPER=" + shellQuote(mode) + "\n")
+	for _, kv := range extraEnv {
+		k, v, ok := strings.Cut(kv, "=")
+		if ok {
+			b.WriteString("export " + k + "=" + shellQuote(v) + "\n")
+		}
+	}
+	b.WriteString("exec " + shellQuote(os.Args[0]) + " -test.run=^TestHelperProcess$ -- \"$@\"\n")
+	p := filepath.Join(dir, "hc")
+	writeFile(t, p, b.String())
+	if err := os.Chmod(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // program puts a shell script first in the PATH, in place of the real one.
 func program(t *testing.T, dir, name, script string) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell shim test requires Unix")
+	}
 	writeFile(t, filepath.Join(dir, name), "#!/bin/sh\n"+script+"\n")
 	if err := os.Chmod(filepath.Join(dir, name), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(os.Getenv("PATH"), dir+":") {
-		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	sep := string(os.PathListSeparator)
+	if !strings.HasPrefix(os.Getenv("PATH"), dir+sep) {
+		t.Setenv("PATH", dir+sep+os.Getenv("PATH"))
 	}
 }
 
@@ -144,6 +251,9 @@ func TestStatusThroughALink(t *testing.T) {
 	s := newStand(t)
 	link := filepath.Join(s.home, "link")
 	if err := os.Symlink(s.folder, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink privilege unavailable on Windows: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if err := (&run{Folder: s.folder, Version: "1.1.0", State: "stopped"}).save(); err != nil {

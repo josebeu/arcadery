@@ -1,8 +1,8 @@
 # Standards, RFCs & Research Sources
 
-Arcadery's workflow gates, visual design, and legal hygiene are grounded in open engineering standards and empirical research — with an explicit boundary between what is **enforced today (v1.0.0)** and what is **planned for v1.2.0 CI & compliance automation**.
+Arcadery's workflow gates, visual design, and legal hygiene are grounded in open engineering standards and empirical research — enforced natively in the Go helper (**v1.0.0+**) and across automated GitHub Actions CI, security, compliance, and provenance workflows (**v1.2.0+**, zero external SaaS accounts).
 
-## Standards & RFCs Matched Today (v1.0.0)
+## Standards & RFCs Enforced in Core (v1.0.0+)
 
 | Standard / Specification | Where Arcadery Enforces or Applies It |
 | --- | --- |
@@ -12,19 +12,41 @@ Arcadery's workflow gates, visual design, and legal hygiene are grounded in open
 | **RFC 3339 (UTC Timestamps)** | Stage history, planning marks, Ask timestamps, and run files serialize and validate timestamps strictly in UTC RFC 3339 (`mine/roadmap.go`, `mine/ask.go`). |
 | **Keep a Changelog** (Human Release Notes) | SemVer releases require a matching human-readable heading in `CHANGELOG.md` before `arcadery roadmap stage <v> retro` closes the version (`mine/way.go`). |
 | **WCAG 2.1 Contrast & Surface Tokens** | UI surfaces follow verified dark and light contrast rules (`themes/umbra.json`, `themes/cloud9.json`, `themes/dawn.json`): no italics, no tracked capitals, no shadows or glow, calm emerald `#20b67e` accent, and verified contrast ratios (`7:1` text/muted, ~`5:1` accents, `3:1` control borders, and `4.5:1` terminal `minimum_contrast` on light themes verified by `TestLightThemesRead`). |
-| **SPDX (`Elastic-2.0`, `Apache-2.0`) & Apache-2.0 §4(b)** | Machine-readable license texts (`LICENSES/Elastic-2.0.txt`, `LICENSES/Apache-2.0.txt`), `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and prominent modification notices on Herdr-adapted sidebar files (`mods/arcadery-sidebar/`) verified automatically by `TestCleanExportAndCheck` (`mine/clean_test.go`). |
+| **SPDX (`Elastic-2.0`, `Apache-2.0`, `OFL-1.1`) & Apache-2.0 §4(b)** | Machine-readable license texts (`LICENSES/Elastic-2.0.txt`, `LICENSES/Apache-2.0.txt`, `LICENSES/OFL-1.1.txt`), `REUSE.toml`, `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and prominent modification notices on Herdr-adapted sidebar files (`mods/arcadery-sidebar/`) verified automatically by `TestCleanExportAndCheck` (`mine/clean_test.go`) and `.github/workflows/license.yml`. |
 | **Agent Skills Open Format (`SKILL.md`)** | Portable Markdown skills with YAML frontmatter (`name`, `description`, `argument-hint`, `disable-model-invocation`) synced cleanly across Claude Code, Antigravity, Codex, Grok Build, and OpenCode without modifying original user/company skills. |
 
-## Standards Planned for v1.2.0 (Not Active Yet)
+## Active CI, Security, Compliance & Provenance Gates (v1.2.0+)
 
-Version **1.2.0** (*CI, Security, Compliance & Release Automation*) is planned to add automated GitHub Actions gates using zero external SaaS accounts:
+Every automated gate runs strictly inside GitHub Actions using zero external accounts or third-party SaaS bots:
 
-- **REUSE / SPDX CLI** automated license & copyright header linting (`ARC-209`).
-- **DCO (`Signed-off-by`)** commit trailer + repo-local `CLA.md` PR verification (`ARC-214`).
-- **OpenSSF Scorecard** (GitHub-local SARIF, `publish_results: false`), `SECURITY.md`, and SHA-pinned Actions with `zizmor` + `actionlint` (`ARC-210`, `ARC-213`).
-- **CodeQL** (Go + JS), **`govulncheck`**, **Gitleaks**, and **Dependabot** (`ARC-207`, `ARC-208`).
-- **Reproducible Go builds** (`-trimpath`, `-buildid=`, `CGO_ENABLED=0`), **CycloneDX SBOMs**, **OpenVEX** statements (EU Cyber Resilience Act readiness), and native **GitHub Artifact Attestations** (`ARC-211`, `ARC-215`).
-- **Docs structure & link validation CI gate** validating the canonical `1.1.0` `docs/` tree (`ARC-217`).
+| Gate / Standard | Workflow & Enforcement |
+| --- | --- |
+| **Cross-Platform Go Matrix & JS/JSON Mod Checks** | `.github/workflows/ci.yml` (`ARC-206`): `go vet`, `go test ./...`, and native build on `ubuntu-latest`, `macos-latest`, `windows-latest`, plus Node.js ES module & JSON validation for `mods/arcadery*`, `layouts/arcadery.json`, `themes/*.json`, `settings.json`, `keys.json`. |
+| **Secret Scanning & Privacy Boundary** | `.github/workflows/privacy.yml` (`ARC-207`): `arcadery check-clean .` + pinned SHA-256-verified Gitleaks CLI with narrow `.gitleaks.toml` allowlist. |
+| **CodeQL, `govulncheck` & Dependabot** | `.github/workflows/codeql.yml` + `.github/dependabot.yml` (`ARC-208`): CodeQL over `go` and `javascript-typescript`, pinned `govulncheck` SARIF upload, weekly Dependabot with 7-day `github-actions` cooldown. |
+| **REUSE 3.3 / SPDX & Dependency Policy** | `.github/workflows/license.yml` (`ARC-209`): SHA-pinned `fsfe/reuse-action`, `REUSE.toml`, `LICENSES/OFL-1.1.txt`, Go stdlib-only check, and bundled font coverage verification. |
+| **OpenSSF Scorecard (GitHub-local SARIF)** | `.github/workflows/scorecard.yml` + `SECURITY.md` (`ARC-210`): `publish_results: false`, uploading SARIF strictly to GitHub Security. |
+| **Workflow Security & SHA-Pinning Lint** | `.github/workflows/workflow-lint.yml` (`ARC-213`): pinned `actionlint`, `zizmor --offline`, 40-hex commit SHA audit across all workflows, and Dependabot cooldown check. |
+| **DCO (`Signed-off-by`), Verbatim CLA & Legal Notices** | `.github/workflows/governance.yml` + `THIRD-PARTY-NOTICES.txt` (`ARC-214`): verifies all required legal/governance files, Apache-2.0 §4(b) headers, OFL-1.1 font notices, PR DCO trailers, and verbatim `CLA.md` acceptance via `gh api`. |
+| **Documentation Structure, Links & Media Gate** | `.github/workflows/docs.yml` + `arcadery docs-check` (`ARC-217`, `ARC-212`): validates canonical `docs/` files, kebab-case naming, relative links/anchors (headings + HTML `id`), native-only badge allowlist, PNG `<= 1 MB`, WebP header + `<= 2 MB`. |
+| **Reproducible Builds, CycloneDX 1.5 SBOM, OpenVEX & Attestations** | `.github/workflows/release.yml` + `security/openvex.json` (`ARC-211`, `ARC-215`): bit-for-bit reproducible builds (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-buildid=`), `arcadery export-clean` 5-target archives, `SHA256SUMS.txt`, CycloneDX 1.5 SBOM, OpenVEX v0.2.0, and native GitHub Artifact Attestations (`actions/attest-build-provenance`, `actions/attest-sbom`). |
+
+### Required Status Checks for `Protect main` Ruleset
+
+Once the `1.2.0` workflows have completed their first run on `main`, enable these exact check names under **Settings → Rules → Rulesets → `Protect main` → Require status checks to pass**:
+
+- `Go (ubuntu-latest)`
+- `Go (macos-latest)`
+- `Go (windows-latest)`
+- `JS Mods & JSON Validation`
+- `check-clean & Gitleaks`
+- `CodeQL (go)`
+- `CodeQL (javascript-typescript)`
+- `govulncheck`
+- `REUSE & Dependency Allowlist`
+- `actionlint, zizmor & SHA-Pinning Audit`
+- `Governance, Notices, DCO & CLA`
+- `Docs Structure, Links & Media`
 
 ## Research, Engineering Decisions & Inspiration Sources
 

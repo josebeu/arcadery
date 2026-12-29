@@ -19,6 +19,7 @@
 //	arcadery version      prints the compiled build version (from -ldflags or "dev")
 //	arcadery export-clean <dir>  creates a standalone clean shareable git repo (no personal data or Herdr-shipped files)
 //	arcadery check-clean [dir]   verifies tracked files contain no private paths, personal data, secrets, or Herdr-shipped files
+//	arcadery docs-check [dir]    verifies docs structure, kebab-case naming, relative links, anchors, and media limits
 //	arcadery open <url>   opens an http(s) URL (or --app <name> on macOS)
 //	arcadery list-leads   lists mine/leads/*/lead.json as JSON
 //	arcadery list-asks    lists mine/asks/*.json as JSON
@@ -131,6 +132,8 @@ func main() {
 		err = exportCleanCmd(os.Args[2:])
 	case "check-clean":
 		err = checkCleanCmd(os.Args[2:])
+	case "docs-check":
+		err = docsCheckCmd(os.Args[2:])
 	case "open":
 		err = openCmd(os.Args[2:])
 	case "list-leads":
@@ -150,7 +153,7 @@ func main() {
 	case "disconnect":
 		err = disconnect()
 	default:
-		err = fmt.Errorf("usage: arcadery claude | agy | codex | grok | elsewhere | prompts | pan | lead | on | mode | ask | answer | paint | roadmap | steps | init | setup-status | automap-run | automap-cancel | workflow | flow | preview | version | export-clean | check-clean | open | list-leads | list-asks | connect | disconnect")
+		err = fmt.Errorf("usage: arcadery claude | agy | codex | grok | elsewhere | prompts | pan | lead | on | mode | ask | answer | paint | roadmap | steps | init | setup-status | automap-run | automap-cancel | workflow | flow | preview | version | export-clean | check-clean | docs-check | open | list-leads | list-asks | connect | disconnect")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "arcadery:", err)
