@@ -179,7 +179,7 @@ func TestHelperIsARunner(t *testing.T) {
 func TestStopEndsALivingRunner(t *testing.T) {
 	s := newStand(t)
 	bin := filepath.Join(s.home, "bin")
-	program(t, bin, "herdr-app", `echo '{"spaces":[{"id":"space","folder":"`+s.folder+`","machine":null,"tabs":[{"name":"Orchestrator","terminals":[{"terminal":"t9","app":"claude-code"}]}]}]}'`)
+	program(t, bin, "herdr-app", `echo '{"spaces":[{"id":"space","folder":"`+jsonIn(s.folder)+`","machine":null,"tabs":[{"name":"Orchestrator","terminals":[{"terminal":"t9","app":"claude-code"}]}]}]}'`)
 	program(t, bin, "hc", `echo "$@" >>`+s.home+`/sent; echo '{}'`)
 	c := exec.Command(os.Args[0], "-test.run=^TestHelperIsARunner$", "-test.v")
 	c.Env = append(os.Environ(), "RUN_FOLDER="+s.folder)

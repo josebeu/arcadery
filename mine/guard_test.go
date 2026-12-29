@@ -20,14 +20,14 @@ func TestGuard(t *testing.T) {
 	rootMem := filepath.Join(home, ".claude", "projects", claudeProjectSlug(herdr), "memory", "MEMORY.md")
 	otherMem := filepath.Join(home, ".claude", "projects", "-other", "memory", "MEMORY.md")
 	cases := map[string]bool{
-		herdr + "/mods/arcadery/bar.js":    true,
-		"notes.md":                         true, // relative to his folder
-		jackMem:                            true,
-		rootMem:                            true,
-		otherMem:                           false,
-		home + "/shop/main.go":             false,
-		herdr + "/../../shop/main.go":      false,
-		home + "/.config/herdr-app2/x":     false,
+		herdr + "/mods/arcadery/bar.js": true,
+		"notes.md":                      true, // relative to his folder
+		jackMem:                         true,
+		rootMem:                         true,
+		otherMem:                        false,
+		home + "/shop/main.go":          false,
+		herdr + "/../../shop/main.go":   false,
+		home + "/.config/herdr-app2/x":  false,
 		// The copies of Arcadery his versions are built in, and nothing named like them.
 		herdr + "-worktrees/1.0.0-build/mine/x.go": true,
 		herdr + "-worktrees2/x":                    false,

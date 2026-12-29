@@ -1114,7 +1114,7 @@ func TestAgySoloReviewPrefersFullTranscript(t *testing.T) {
 	db := filepath.Join(agyDir, "conversation_summaries.db")
 	if out, err := exec.Command(sqlite3Bin(t), db,
 		`create table conversation_summaries (conversation_id text, parent_conversation_id text, workspace_uris text, last_modified_time datetime);
-		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '["file://`+s.dir+`"]', '2026-12-26 21:00:00');`,
+		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '["file://`+jsonIn(s.dir)+`"]', '2026-12-26 21:00:00');`,
 	).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3: %v (%s)", err, out)
 	}

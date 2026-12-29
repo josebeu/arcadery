@@ -38,6 +38,7 @@ var cleanIncludedRoots = []string{
 	"CONTRIBUTING.md",
 	"CODE_OF_CONDUCT.md",
 	"SUPPORT.md",
+	".gitattributes",
 	".gitignore",
 	"keys.json",
 	"settings.json",

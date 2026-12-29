@@ -483,7 +483,7 @@ func (s *stand) deliver(t *standTerm, text string) {
 		if !x.mine {
 			if a.turn++; a.turn == 1 {
 				for step, skill := range map[string]string{"build": "build-spec", "review": "adversarial-review", "test": "test-as-user"} {
-					if strings.Contains(x.text, "skills/"+skill+"/SKILL.md") {
+					if strings.Contains(filepath.ToSlash(x.text), "skills/"+skill+"/SKILL.md") {
 						a.step = step
 					}
 				}
@@ -581,7 +581,7 @@ func (s *stand) tasks(skill string) int {
 	ids := map[string]bool{}
 	for _, t := range s.terms {
 		for _, x := range turnsOf(t.harness, t.id) {
-			if !x.mine && strings.Contains(x.text, "skills/"+skill+"/SKILL.md") {
+			if !x.mine && strings.Contains(filepath.ToSlash(x.text), "skills/"+skill+"/SKILL.md") {
 				ids[t.id] = true
 			}
 		}
@@ -1386,7 +1386,7 @@ func TestChiefOf(t *testing.T) {
 	far := "vps"
 	folder := cleanPath(t.TempDir())
 	json.Unmarshal([]byte(`[{"id":"s1","folder":"/elsewhere","machine":null,"tabs":[{"name":"Orchestrator","terminals":[{"terminal":"t1","app":"claude-code"}]}]},
-		{"id":"s2","folder":"`+folder+`","machine":null,"tabs":[{"name":"Build 1.0.0","terminals":[{"terminal":"t2","app":"claude-code"}]},
+		{"id":"s2","folder":"`+jsonIn(folder)+`","machine":null,"tabs":[{"name":"Build 1.0.0","terminals":[{"terminal":"t2","app":"claude-code"}]},
 		{"name":"Orchestrator","terminals":[{"terminal":"t3","app":"claude-code"}]},{"name":"Alpha","terminals":[{"terminal":"t4","app":null}]}]}]`), &spaces)
 	argv := func(a string) []string {
 		return map[string][]string{"t4": {"/bin/zsh", "mine", "lead", "alpha"}, "t3": {"claude"}}[a]
@@ -2210,7 +2210,7 @@ func TestWorkflowDialogBeforeTheTask(t *testing.T) {
 				t.Fatalf("%v\n%s", err, s.out.String())
 			}
 			s.readyToShip("build1 review1")
-			if len(s.typed) != 1 || !strings.Contains(s.typed[0], "skills/build-spec/SKILL.md") {
+			if len(s.typed) != 1 || !strings.Contains(filepath.ToSlash(s.typed[0]), "skills/build-spec/SKILL.md") {
 				t.Errorf("the task was typed %d times", len(s.typed))
 			}
 			want := 3

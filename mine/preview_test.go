@@ -12,11 +12,13 @@ import (
 func TestPreviewArgs(t *testing.T) {
 	good := t.TempDir()
 	os.MkdirAll(filepath.Join(good, "mods", "arcadery"), 0o755)
-	a, err := previewArgs([]string{good, "--panel", "roadmap", "--width", "280", "--do", "ask 1.1.0", "--do", "cancel", "--shot", "/x/a.png"})
-	if err != nil || a.width != 280 || len(a.do) != 2 || strings.Join(a.shots(), " ") != "/x/a-1.png /x/a-2.png" {
+	pics := t.TempDir()
+	shot, first, second := filepath.Join(pics, "a.png"), filepath.Join(pics, "a-1.png"), filepath.Join(pics, "a-2.png")
+	a, err := previewArgs([]string{good, "--panel", "roadmap", "--width", "280", "--do", "ask 1.1.0", "--do", "cancel", "--shot", shot})
+	if err != nil || a.width != 280 || len(a.do) != 2 || strings.Join(a.shots(), " ") != first+" "+second {
 		t.Errorf("%v %+v", err, a)
 	}
-	if one, err := previewArgs([]string{good, "--panel", "delivery", "--do", "ask 1.1.0", "--shot", "/x/a.png"}); err != nil || strings.Join(one.shots(), " ") != "/x/a.png" {
+	if one, err := previewArgs([]string{good, "--panel", "delivery", "--do", "ask 1.1.0", "--shot", shot}); err != nil || strings.Join(one.shots(), " ") != shot {
 		t.Errorf("%v %+v", err, one)
 	}
 	for _, args := range [][]string{
@@ -53,13 +55,13 @@ func TestPreviewEnv(t *testing.T) {
 		got[name] = value
 	}
 	for name, want := range map[string]string{
-		"HOME": "/tmp/arc1", "USERPROFILE": "/tmp/arc1", "PATH": "/tmp/arc1/bin:/usr/bin",
-		"HC_SESSION": "arc1", "HERDR_APP_HOME": "/tmp/arc1/.config/herdr-app",
+		"HOME": "/tmp/arc1", "USERPROFILE": "/tmp/arc1", "PATH": filepath.FromSlash("/tmp/arc1/bin") + string(os.PathListSeparator) + "/usr/bin",
+		"HC_SESSION": "arc1", "HERDR_APP_HOME": filepath.FromSlash("/tmp/arc1/.config/herdr-app"),
 		"HERDR_APP_NO_UPDATE": "1", "ARCADERY_PREVIEW_GUARD": "1", "DO_NOT_TRACK": "1",
 		"LANG": "en", "PREVIEW_HC": "/opt/hc",
-		"XDG_CONFIG_HOME": "/tmp/arc1/.config", "XDG_STATE_HOME": "/tmp/arc1/.local/state",
-		"XDG_DATA_HOME": "/tmp/arc1/.local/share", "XDG_CACHE_HOME": "/tmp/arc1/.cache",
-		"XDG_RUNTIME_DIR": "/tmp/arc1/.run",
+		"XDG_CONFIG_HOME": filepath.FromSlash("/tmp/arc1/.config"), "XDG_STATE_HOME": filepath.FromSlash("/tmp/arc1/.local/state"),
+		"XDG_DATA_HOME": filepath.FromSlash("/tmp/arc1/.local/share"), "XDG_CACHE_HOME": filepath.FromSlash("/tmp/arc1/.cache"),
+		"XDG_RUNTIME_DIR": filepath.FromSlash("/tmp/arc1/.run"),
 	} {
 		if got[name] != want {
 			t.Errorf("%s is %q, want %q", name, got[name], want)

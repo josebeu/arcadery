@@ -144,6 +144,7 @@ func TestNoLegacyJackReferences(t *testing.T) {
 			continue
 		}
 		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue

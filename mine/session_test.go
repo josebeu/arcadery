@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,12 @@ func setHome(t *testing.T, dir string) {
 	t.Setenv("USERPROFILE", dir)
 }
 
+// jsonIn is a path as it stands between the quotes of a JSON string: Windows' backslashes escaped.
+func jsonIn(path string) string {
+	quoted, _ := json.Marshal(path)
+	return string(quoted[1 : len(quoted)-1])
+}
+
 func writeFile(t *testing.T, path, text string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -31,7 +38,7 @@ func writeFile(t *testing.T, path, text string) {
 }
 
 func claudeUsage(cwd, at, id string, in, cached, out int) string {
-	return `{"type":"assistant","cwd":"` + cwd + `","timestamp":"` + at + `","message":{"id":"` + id + `","usage":{"input_tokens":` +
+	return `{"type":"assistant","cwd":"` + jsonIn(cwd) + `","timestamp":"` + at + `","message":{"id":"` + id + `","usage":{"input_tokens":` +
 		itoa(in) + `,"cache_creation_input_tokens":0,"cache_read_input_tokens":` + itoa(cached) + `,"output_tokens":` + itoa(out) + `}}}` + "\n"
 }
 
