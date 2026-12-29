@@ -341,14 +341,17 @@ func (s *stand) open(o opening) (string, error) {
 	defer s.call()
 	s.opened = append(s.opened, o)
 	argv := o.Argv
-	harness := filepath.Base(argv[0])
+	harness := harnessOf(argv[0])
 	if harness == "env" { // an OpenCode session starts through env, for its config environment
 		for _, a := range argv[1:] {
 			if !strings.Contains(a, "=") {
-				harness = filepath.Base(a)
+				harness = harnessOf(a)
 				break
 			}
 		}
+	}
+	if !slices.Contains([]string{claude, agy, codexCLI, grokCLI, opencodeCLI}, harness) {
+		s.t.Fatalf("argv[0] %q is not a harness the stand knows (harness %q)", argv[0], harness)
 	}
 	t := &standTerm{name: fmt.Sprintf("t%d", 10+len(s.opened)), harness: harness, folder: o.Folder, argv: strings.Join(append(argv, o.Task), "\n"),
 		glance: glance{live: true, born: int64(len(s.opened))}}
@@ -5523,4 +5526,11 @@ func TestFakeOpencodeExport(t *testing.T) {
 		}
 	}
 	os.Exit(1)
+}
+
+// harnessOf is the harness a program path is for: the base name without its extension, so a Windows
+// shim such as opencode.cmd, which exec.LookPath returns, is opencode.
+func harnessOf(program string) string {
+	name := filepath.Base(program)
+	return strings.TrimSuffix(name, filepath.Ext(name))
 }

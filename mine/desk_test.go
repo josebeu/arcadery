@@ -27,6 +27,30 @@ func TestHelperProcess(t *testing.T) {
 			break
 		}
 	}
+	runHelperMode(mode, args)
+}
+
+// init runs a stand-in made by writeStandIn on Windows: a copy of this program named for the command it stands in
+// for, with its variables in a file beside it. It plays the mode and exits before any test starts.
+func init() {
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	raw, err := os.ReadFile(self + ".env")
+	if err != nil {
+		return
+	}
+	for _, kv := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			os.Setenv(k, v)
+		}
+	}
+	runHelperMode(os.Getenv("ARCADERY_TEST_HELPER"), os.Args[1:])
+}
+
+// runHelperMode plays the program of mode with args, and exits.
+func runHelperMode(mode string, args []string) {
 	switch mode {
 	case "sleep":
 		time.Sleep(60 * time.Second)
@@ -96,6 +120,30 @@ func TestHelperProcess(t *testing.T) {
 		fmt.Fprintf(os.Stderr, "unknown ARCADERY_TEST_HELPER mode: %s\n", mode)
 		os.Exit(2)
 	}
+}
+
+// writeStandIn puts a stand-in for the command name in dir. On Windows it is a copy of this program, not a batch
+// file: cmd.exe takes a batch file's command line only up to its first line break, and a prompt has several.
+func writeStandIn(t *testing.T, dir, name, mode string, extraEnv ...string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		writeShim(t, dir, name, mode, extraEnv...)
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, name+".exe")
+	if err := os.WriteFile(exe, raw, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append([]string{"ARCADERY_TEST_HELPER=" + mode}, extraEnv...)
+	writeFile(t, exe+".env", strings.Join(env, "\n")+"\n")
 }
 
 func helperSleepCmd(t *testing.T) *exec.Cmd {
@@ -221,8 +269,8 @@ func TestHelperIsARunner(t *testing.T) {
 func TestStopEndsALivingRunner(t *testing.T) {
 	s := newStand(t)
 	bin := filepath.Join(s.home, "bin")
-	writeShim(t, bin, "herdr-app", "spaces-app", "ARCADERY_SPACES_FOLDER="+s.folder)
-	writeShim(t, bin, "hc", "append-hc", "ARCADERY_SENT_FILE="+filepath.Join(s.home, "sent"))
+	writeStandIn(t, bin, "herdr-app", "spaces-app", "ARCADERY_SPACES_FOLDER="+s.folder)
+	writeStandIn(t, bin, "hc", "append-hc", "ARCADERY_SENT_FILE="+filepath.Join(s.home, "sent"))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	c := exec.Command(os.Args[0], "-test.run=^TestHelperIsARunner$", "-test.v")
 	c.Env = append(os.Environ(), "RUN_FOLDER="+s.folder)
@@ -262,8 +310,8 @@ func TestStopEndsALivingRunner(t *testing.T) {
 	if r.alive() || r.State != "stopped" || !r.standing(placeOf(s.version())).Continue || !strings.Contains(said, "Stopped.") {
 		t.Errorf("%+v\n%s", r, said)
 	}
-	if n := strings.Count(readFile(t, filepath.Join(s.home, "sent")), "sanity check"); n != 1 {
-		t.Errorf("the shepherd was asked %d times", n)
+	if sent := readFile(t, filepath.Join(s.home, "sent")); strings.Count(sent, "sanity check") != 1 {
+		t.Errorf("the shepherd was asked %d times; hc received:\n%s", strings.Count(sent, "sanity check"), sent)
 	}
 	writeFile(t, filepath.Join(s.home, ".claude", "projects", "p", "lead.jsonl"), claudeTalk("lead", "claude-sonnet-5-5", time.Now(), "hello", "hi"))
 	if err := roadmap([]string{"stage", "1.1.0", "build", "--way", "flock", "--session", "lead", "--folder", s.folder}); err != nil {
@@ -343,5 +391,133 @@ func TestHowARunEndedIsSaved(t *testing.T) {
 func TestDialogIgnoresLongFooter(t *testing.T) {
 	if line, folder := dialog(screenOf(t, "long-footer")); line != "" || folder != "" {
 		t.Fatalf("long-footer: got (%q, %q), want no dialog", line, folder)
+	}
+}
+
+// startLivingRunner starts the real runner in a process of its own, as TestStopEndsALivingRunner
+// does, and waits until it has asked the shepherd. beforeStart, when set, runs before it starts.
+func startLivingRunner(t *testing.T, beforeStart func(s *stand)) (*stand, *exec.Cmd, *bufio.Scanner) {
+	t.Helper()
+	s := newStand(t)
+	bin := filepath.Join(s.home, "bin")
+	writeStandIn(t, bin, "herdr-app", "spaces-app", "ARCADERY_SPACES_FOLDER="+s.folder)
+	writeStandIn(t, bin, "hc", "append-hc", "ARCADERY_SENT_FILE="+filepath.Join(s.home, "sent"))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if beforeStart != nil {
+		beforeStart(s)
+	}
+	c := exec.Command(os.Args[0], "-test.run=^TestHelperIsARunner$", "-test.v")
+	c.Env = append(os.Environ(), "RUN_FOLDER="+s.folder)
+	out, err := c.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill() })
+	lines := bufio.NewScanner(out)
+	for lines.Scan() && !strings.Contains(lines.Text(), "Asking the shepherd") {
+	}
+	for i := 0; i < 100; i++ {
+		if r := runOf(s.folder, "1.1.0"); r != nil && r.Asked != nil && r.Asked.Sent {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return s, c, lines
+}
+
+// drain reads what the runner prints and reaps it once it has ended, so it isn't left a zombie
+// that still looks alive: the text comes on the channel then.
+func drain(c *exec.Cmd, lines *bufio.Scanner) <-chan string {
+	said := make(chan string, 1)
+	go func() {
+		text := ""
+		for lines.Scan() {
+			text += lines.Text() + "\n"
+		}
+		c.Wait()
+		said <- text
+	}()
+	return said
+}
+
+// untilEnds waits for what drain reads, and fails the test if the runner takes too long to end.
+func untilEnds(t *testing.T, said <-chan string) string {
+	t.Helper()
+	select {
+	case text := <-said:
+		return text
+	case <-time.After(30 * time.Second):
+		t.Fatal("the runner didn't end")
+	}
+	return ""
+}
+
+// A stop request beside the run file ends the living runner as a signal does, on every system.
+func TestStopRequestEndsALivingRunner(t *testing.T) {
+	s, c, lines := startLivingRunner(t, nil)
+	r := runOf(s.folder, "1.1.0")
+	if r == nil || !r.alive() {
+		t.Fatal("no living runner to stop")
+	}
+	reaped := drain(c, lines)
+	if err := writeStopRequest(r.stopPath(), r.Pid, r.Began); err != nil {
+		t.Fatal(err)
+	}
+	said := untilEnds(t, reaped)
+	r = runOf(s.folder, "1.1.0")
+	if r == nil || r.alive() || r.State != "stopped" || !strings.Contains(said, "Stopped.") {
+		t.Errorf("%+v\n%s", r, said)
+	}
+	if _, err := os.Stat(r.stopPath()); !os.IsNotExist(err) {
+		t.Errorf("the stop request was left behind: %v", err)
+	}
+}
+
+// A request for another process does nothing to the runner: the next runner clears it at its start,
+// and a request for another process written while it runs is still ignored.
+func TestStopRequestForAnotherProcess(t *testing.T) {
+	var leftover string
+	s, c, lines := startLivingRunner(t, func(s *stand) {
+		leftover = filepath.Join(runsDir(), filepath.Base(s.folder)+"-1.1.0.json") + stopSuffix
+		if err := os.MkdirAll(runsDir(), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeStopRequest(leftover, os.Getpid(), ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	r := runOf(s.folder, "1.1.0")
+	if r == nil || !r.alive() {
+		t.Fatal("no living runner")
+	}
+	if r.stopPath() != leftover {
+		t.Fatalf("the run file is at %s, so the request was written beside another file", r.path)
+	}
+	gone := false
+	for i := 0; i < 50 && !gone; i++ {
+		_, err := os.Stat(leftover)
+		gone = os.IsNotExist(err)
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !gone {
+		t.Fatal("the runner didn't clear the request for another process when it started")
+	}
+	if err := writeStopRequest(leftover, os.Getpid(), ""); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(600 * time.Millisecond) // several looks at it
+	if r := runOf(s.folder, "1.1.0"); r == nil || !r.alive() {
+		t.Fatal("a request for another process stopped the runner")
+	}
+	reaped := drain(c, lines)
+	if err := workflowStop(s.folder, "1.1.0"); err != nil {
+		t.Fatal(err)
+	}
+	said := untilEnds(t, reaped)
+	if r := runOf(s.folder, "1.1.0"); r == nil || r.alive() || !strings.Contains(said, "Stopped.") {
+		t.Errorf("%+v\n%s", r, said)
 	}
 }
