@@ -24,7 +24,7 @@ const adaID = "ada-session"
 func newWay(t *testing.T) *wayStand {
 	t.Helper()
 	s := &wayStand{t: t, home: t.TempDir()}
-	t.Setenv("HOME", s.home)
+	setHome(t, s.home)
 	s.dir = projectWith(t, going)
 	for _, skill := range []string{"build-spec", "adversarial-review", "test-as-user"} {
 		writeFile(t, filepath.Join(mineDir(), "skills", skill, "SKILL.md"), skill)
@@ -518,7 +518,7 @@ func TestWorkedByMark(t *testing.T) {
 
 func TestMarkedTalkOnEachHarness(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	since := time.Now().UTC().Truncate(time.Second)
 	at := since.Add(time.Second)
 	stamp := at.Format(time.RFC3339)
@@ -666,7 +666,7 @@ type released struct {
 
 func newReleased(t *testing.T) *released {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	s := &released{t: t, top: cleanPath(t.TempDir()), origin: cleanPath(t.TempDir())}
 	s.dir = filepath.Join(s.top, "mine", "pan")
 	writeFile(t, filepath.Join(s.dir, "roadmap.json"), strings.NewReplacer(`"ready": true`, `"stage": {"at": "live", "round": 1, "since": "2026-12-14T10:00:00Z"}`, `"in_progress"`, `"complete"`, `"pending"`, `"complete"`).Replace(going))
@@ -1146,7 +1146,7 @@ func TestAgySoloReviewPrefersFullTranscript(t *testing.T) {
 // instead of falling back to an older Jack conversation.
 func TestAgyFindIDMatchesPrependedRole(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	agyDir := filepath.Join(home, ".gemini", "antigravity-cli", "brain")
 
 	oldLogs := filepath.Join(agyDir, "old-jack-id", ".system_generated", "logs")

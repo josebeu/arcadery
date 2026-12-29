@@ -10,7 +10,7 @@ import (
 
 func TestConfigMCPAndPrecedence(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 
 	// 1) mcp: "none" (and omitted) produces strict empty mcpServers.
 	for _, cfg := range []projectConfig{{}, {MCP: "none"}} {
@@ -98,7 +98,7 @@ func TestConfigMCPAndPrecedence(t *testing.T) {
 
 func TestModeLabelsAndAliases(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HERDR_APP_HOME", "")
 	panHome := filepath.Join(home, ".config", "herdr-app", "mine", "pan")
 	writeFile(t, filepath.Join(panHome, "config.json"), `{"model":"sonnet","keepKey":true}`)

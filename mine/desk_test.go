@@ -230,7 +230,7 @@ func TestStopEndsALivingRunner(t *testing.T) {
 
 // Two projects can have the same name, and a run file can be damaged: neither is lost.
 func TestRunFilesAreNotOverwritten(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	path := filepath.Join(runsDir(), "toy-1.1.0.json")
 	writeFile(t, path, `{"folder": "/a/toy", "vers`)
 	for _, folder := range []string{"/a/toy", "/b/toy"} {

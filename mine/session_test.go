@@ -12,6 +12,14 @@ import (
 
 // JCK-047: tokens read by session instead of by folder.
 
+// setHome makes dir the home folder: Windows reads USERPROFILE, everything else HOME. With only one of them
+// set, a test would read and write the real home folder.
+func setHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+}
+
 func writeFile(t *testing.T, path, text string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -108,7 +116,7 @@ func TestSkillFingerprintFollowsItsFiles(t *testing.T) {
 
 func TestAgyTestPlugin(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	folder := t.TempDir()
 	pluginsPath := filepath.Join(folder, ".agents", "plugins.json")
 
@@ -178,7 +186,7 @@ func TestAgyTestPlugin(t *testing.T) {
 
 func TestReviewCopiesAndDropsHumanizer(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	skills := filepath.Join(home, ".config", "herdr-app", "mine", "skills")
 	writeFile(t, filepath.Join(skills, "adversarial-review", "SKILL.md"), "# Review\n")
 	writeFile(t, filepath.Join(skills, "humanizer", "SKILL.md"), "# Humanizer\n")

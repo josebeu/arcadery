@@ -41,7 +41,7 @@ func readRoadmap(t *testing.T, dir string) *object {
 }
 
 func TestAnswerIsKeptOnTheVersion(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	dir := projectWith(t, going)
 	if err := roadmap([]string{"answer", "1.1.0", "go", "Mind the login", "--folder", dir}); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func holdRun(t *testing.T, folder, tree string) (kill func()) {
 }
 
 func TestStageIsRefusedWhileARunnerLives(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	dir := projectWith(t, strings.Replace(going, `"ready": true`, `"ready": true, "stage": {"at": "build", "round": 1, "since": "2026-12-14T10:00:00Z"}`, 1))
 	tree := projectWith(t, readFile(t, filepath.Join(dir, "roadmap.json")))
 	kill := holdRun(t, dir, tree)
@@ -214,7 +214,7 @@ func TestFillTokensLeavesNamedSessionsAlone(t *testing.T) {
 
 // Several at once, as the runner, the shepherd and the Roadmap are: nobody's change is lost.
 func TestRoadmapChangesAtOnce(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	dir := projectWith(t, going)
 	var all sync.WaitGroup
 	for i := range 12 {
@@ -261,6 +261,8 @@ func TestChangeRoadmapTriesAgain(t *testing.T) {
 
 // A step done without the runner names its sessions in the shape the runner records.
 func TestWorkedNamesASessionByHand(t *testing.T) {
+	setHome(t, t.TempDir()) // not the skills of whoever runs the test
+	writeFile(t, filepath.Join(mineDir(), "skills", "build-spec", "SKILL.md"), "---\nname: build-spec\n---\n")
 	r := load(t, going)
 	clock := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	none := func(from, to time.Time) tokenCount { return tokenCount{Input: 1_000_000} }

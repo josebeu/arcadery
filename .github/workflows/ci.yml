@@ -70,6 +70,7 @@ jobs:
 
       - name: Validate Arcadery ES module syntax and JSON files
         run: |
+          # shellcheck disable=SC2016 # the ${...} are JavaScript's, not the shell's
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");

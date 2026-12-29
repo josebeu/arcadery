@@ -384,7 +384,7 @@ func TestTakenIsHandedOver(t *testing.T) {
 }
 
 func TestCommandGoesOutAsThePersons(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	t.Setenv("HC_TERMINAL_ID", "t9")
 	bin := t.TempDir()
 	writeHCShim(t, bin, "record-hc")

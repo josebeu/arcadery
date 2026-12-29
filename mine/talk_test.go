@@ -36,7 +36,7 @@ func makeGrokSQLite(t *testing.T, home, id string, blobs ...struct {
 
 func TestGrokSQLiteReadsJSONAndIgnoresProtobuf(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-1"
 	proto := []byte{0x0a, 0x05, 0xff, 0xfe, 0x00, 0x01, 0x80} // invalid UTF-8 / protobuf
 	userJSON := []byte(`{"role":"user","message":{"content":"<user_query>(Barrage, ref abc123)\nBuild it</user_query>"}}`)
@@ -70,7 +70,7 @@ func TestGrokSQLiteReadsJSONAndIgnoresProtobuf(t *testing.T) {
 
 func TestGrokSQLiteDirectContentField(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-direct"
 	makeGrokSQLite(t, home, id,
 		struct {
@@ -94,7 +94,7 @@ func TestGrokSQLiteDirectContentField(t *testing.T) {
 
 func TestGrokSQLiteReadsWAL(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-wal"
 	db := makeGrokSQLite(t, home, id,
 		struct {
@@ -215,7 +215,7 @@ func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
 
 func TestGrokSQLiteTalkCacheSourceSwitchesToSameSizeJSONL(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-same-size"
 	db := makeGrokSQLite(t, home, id,
 		struct {
@@ -253,7 +253,7 @@ func TestGrokSQLiteTalkCacheSourceSwitchesToSameSizeJSONL(t *testing.T) {
 
 func TestGrokSQLitePrefersJSONL(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-both"
 	makeGrokSQLite(t, home, id,
 		struct {
@@ -274,7 +274,7 @@ func TestGrokSQLitePrefersJSONL(t *testing.T) {
 
 func TestGrokSQLiteMissingOrUnreadableNotCached(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-fail"
 	w := &workflow{}
 	s := &session{Harness: grokCLI, ID: id, Ref: "ref1"}
@@ -331,7 +331,7 @@ func TestGrokSQLiteMissingOrUnreadableNotCached(t *testing.T) {
 
 func TestTurnsOfAgyPrefersFullTranscript(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "agy-full-1"
 	dir := filepath.Join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs")
 	writeFile(t, filepath.Join(dir, "transcript.jsonl"),
@@ -352,7 +352,7 @@ func TestTurnsOfAgyPrefersFullTranscript(t *testing.T) {
 
 func TestCodexVerdictReaderAndTalked(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	if !hasVerdictReader(codexCLI) {
 		t.Fatal("hasVerdictReader(codexCLI) = false, want true")
 	}

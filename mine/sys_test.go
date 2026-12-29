@@ -13,7 +13,7 @@ import (
 func TestAppHomeEnvOverride(t *testing.T) {
 	home := t.TempDir()
 	custom := filepath.Join(t.TempDir(), "custom-herdr")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HERDR_APP_HOME", "")
 	if got, want := appHomeDir(), filepath.Join(home, ".config", "herdr-app"); got != want {
 		t.Fatalf("default appHomeDir() = %q, want %q", got, want)

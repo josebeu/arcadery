@@ -11,14 +11,13 @@ import (
 
 func TestGuard(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	herdr := filepath.Join(home, ".config", "herdr-app")
 	os.MkdirAll(herdr, 0o755)
 	os.MkdirAll(filepath.Join(home, "shop"), 0o755)
 	linkErr := os.Symlink(filepath.Join(home, "shop"), filepath.Join(herdr, "link"))
-	slug := strings.NewReplacer("/", "-", ".", "-")
-	jackMem := filepath.Join(home, ".claude", "projects", slug.Replace(filepath.Join(herdr, "mine", "pan")), "memory", "MEMORY.md")
-	rootMem := filepath.Join(home, ".claude", "projects", slug.Replace(herdr), "memory", "MEMORY.md")
+	jackMem := filepath.Join(home, ".claude", "projects", claudeProjectSlug(filepath.Join(herdr, "mine", "pan")), "memory", "MEMORY.md")
+	rootMem := filepath.Join(home, ".claude", "projects", claudeProjectSlug(herdr), "memory", "MEMORY.md")
 	otherMem := filepath.Join(home, ".claude", "projects", "-other", "memory", "MEMORY.md")
 	cases := map[string]bool{
 		herdr + "/mods/arcadery/bar.js":    true,
@@ -50,7 +49,7 @@ func TestGuard(t *testing.T) {
 
 func TestJCK059GuardBrokenLinks(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	herdr := filepath.Join(home, ".config", "herdr-app")
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.MkdirAll(herdr, 0o755); err != nil {

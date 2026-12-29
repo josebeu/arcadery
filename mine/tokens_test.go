@@ -95,7 +95,7 @@ insert into conversation_summaries values('c3', '', '["file://` + other + `"]', 
 // spend there belongs to their own project and not to Arcadery's.
 func TestArcaderyDoesNotCountItsLeads(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	app := filepath.Join(home, ".config", "herdr-app")
 	pan := filepath.Join(app, "mine", "pan")
 	ada := filepath.Join(app, "mine", "leads", "ada")
@@ -143,7 +143,7 @@ func TestArcaderyDoesNotCountItsLeads(t *testing.T) {
 
 func TestArcaderyProjectRootsBothDirections(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	app := filepath.Join(home, ".config", "herdr-app")
 	pan := filepath.Join(app, "mine", "pan")
 	ada := filepath.Join(app, "mine", "leads", "ada")
@@ -272,7 +272,7 @@ func TestOpencodeSessionTokens(t *testing.T) {
 
 func TestCodexSessionTokensAndFiles(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "019a0000-0000-7000-8000-000000000121"
 	dir := filepath.Join(home, ".codex", "sessions", "2026", "12", "21")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

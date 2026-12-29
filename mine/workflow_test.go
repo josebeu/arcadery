@@ -84,7 +84,7 @@ type killed struct{}
 func newStand(t *testing.T) *stand {
 	t.Helper()
 	home := cleanPath(t.TempDir())
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HC_TERMINAL_ID", "t1")
 	for _, skill := range []string{"build-spec", "adversarial-review", "test-as-user"} {
 		writeFile(t, filepath.Join(home, ".config/herdr-app/mine/skills", skill, "SKILL.md"), "# "+skill+"\n")
@@ -3382,7 +3382,7 @@ func TestStandingIncludesActiveSessionHarnessModelRound(t *testing.T) {
 
 func TestWorkflowDismissRefusesAliveAndRemovesStopped(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	folder := filepath.Join(t.TempDir(), "proj")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
@@ -4342,7 +4342,7 @@ func TestJCK116HardTokenCapEndsRunAndNotifies(t *testing.T) {
 
 func TestJCK089RepoRootAndFreeTree(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	jack := cleanPath(panDir())
 	wantRoot := cleanPath(filepath.Join(home, ".config", "herdr-app"))
 
@@ -4366,7 +4366,7 @@ func TestJCK089RepoRootAndFreeTree(t *testing.T) {
 func TestJCK089PrepareAcceptsJackRejectsOtherNested(t *testing.T) {
 	s := newStand(t)
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 
 	root := filepath.Join(home, ".config", "herdr-app")
@@ -4448,7 +4448,7 @@ func TestJCK089BriefsPassFolderFlag(t *testing.T) {
 
 func TestJCK089JackOrchestratorReturnsPanAndSpace(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	jack := cleanPath(panDir())
 	spaces := []appSpace{
 		{ID: "sp-arcadery", Folder: jack},
@@ -5062,7 +5062,7 @@ func (a *part) raw(text string) {
 
 func TestUnreadConversations(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	paths := map[string]string{
 		claude:   ".claude/projects/x/ID.jsonl",
 		agy:      ".gemini/antigravity-cli/brain/ID/.system_generated/logs/transcript.jsonl",

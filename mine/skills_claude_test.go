@@ -10,7 +10,7 @@ import (
 // Claude Code gets its own copy of a skill where there is one, and only Claude Code does.
 func TestSkillDirForClaude(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	mine := filepath.Join(home, ".config", "herdr-app", "mine")
 	shared, own := filepath.Join(mine, "skills"), filepath.Join(mine, "skills-claude")
 	writeFile(t, filepath.Join(shared, "both", "SKILL.md"), "shared")

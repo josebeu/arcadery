@@ -326,7 +326,7 @@ func TestFillTokens(t *testing.T) {
 // The planning mark says a version is being planned: the Roadmap shows it and Plan can't be pressed
 // twice. A refused or no-op call leaves the roadmap as it was, byte for byte.
 func TestPlanningMark(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	run := func(dir string, args ...string) error { return roadmap(append(args, "--folder", dir)) }
 	mark := func(dir string) string {
 		v, err := version(load(t, readFile(t, filepath.Join(dir, "roadmap.json"))), "1.1.0")
@@ -435,7 +435,7 @@ func TestRoadmapShow(t *testing.T) {
 // JCK-063 (f): the per-step harness choice, kept at the top of roadmap.json.
 func TestRoadmapHarness(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	dir := projectWith(t, going)
 	run := func(args ...string) error {
 		return roadmap(append(args, "--folder", dir))
@@ -607,7 +607,7 @@ func TestReadyStandards(t *testing.T) {
 
 func TestRoadmapPlanSend(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "roadmap.json"), plan)
 
@@ -731,7 +731,7 @@ func TestRoadmapPlanSend(t *testing.T) {
 // an instant-exiting hc MUST NEVER overwrite the fast worker's "sent"/"failed" terminal state.
 func TestRoadmapPlanSendFastWorkerNoRace(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	bin := filepath.Join(t.TempDir(), "arcadery-bin")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"

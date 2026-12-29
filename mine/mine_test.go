@@ -33,7 +33,7 @@ func TestMergeKeepsTheFurtherReading(t *testing.T) {
 
 // Claude reset the week early on 2026-12-21 and kept its reset time: 99% stayed on the bar.
 func TestAnEarlyResetIsSeen(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	says := func(session string, used float64) float64 {
 		claudeLine([]byte(fmt.Sprintf(`{"session_id":%q,"rate_limits":{"seven_day":{"used_percentage":%v,"resets_at":1500000}}}`, session, used)), now)
 		var u Usage
@@ -60,7 +60,7 @@ func TestAnEarlyResetIsSeen(t *testing.T) {
 
 func TestConnectRoundTrip(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	os.MkdirAll(filepath.Join(home, ".claude"), 0o755)
 	os.MkdirAll(filepath.Join(home, ".gemini", "antigravity-cli"), 0o755)
 	os.MkdirAll(filepath.Join(home, ".config", "herdr-app", "mine"), 0o755)
@@ -91,7 +91,7 @@ func TestConnectRoundTrip(t *testing.T) {
 }
 
 func TestReaders(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	read := func(name string) (u Usage) {
 		text, _ := os.ReadFile(filepath.Join(cacheDir(), name+".json"))
 		json.Unmarshal(text, &u)
