@@ -50,6 +50,44 @@ func TestHelperProcess(t *testing.T) {
 	case "instant-fail":
 		fmt.Fprintln(os.Stderr, os.Getenv("ARCADERY_HELPER_STDERR"))
 		os.Exit(1)
+	case "find-hc":
+		// Stands in for hc in TestFind: t1 and t2 hold the reference abc; any other call fails with what the says file holds.
+		key := args
+		if len(key) > 2 { // matched on the first two words, as the shell stand-in was
+			key = key[:2]
+		}
+		switch strings.Join(key, " ") {
+		case "ls --json":
+			fmt.Fprintln(os.Stdout, "{\"terminals\":[{\"address\":\"t1\"},{\"address\":\"t2\"},{\"address\":\"t3\"}]}")
+		case "get t1": // its agent ended
+			fmt.Fprintln(os.Stdout, "{\"state\":\"live\",\"pid\":1,\"reported\":true,\"foreground\":{\"pid\":1},\"argv\":[\"zsh\",\"(ref abc)\"]}")
+		case "get t2":
+			fmt.Fprintln(os.Stdout, "{\"state\":\"live\",\"argv\":[\"zsh\",\"(ref abc)\"]}")
+		default:
+			said, _ := os.ReadFile(os.Getenv("ARCADERY_FIND_SAYS"))
+			fmt.Fprintf(os.Stdout, "{\"error\":\"%s\"}\n", strings.TrimSpace(string(said)))
+			os.Exit(3)
+		}
+		os.Exit(0)
+	case "spaces-app":
+		// Stands in for herdr-app in TestStopEndsALivingRunner: one space on the folder given, with the shepherd in tab t9.
+		spaces, _ := json.Marshal(map[string]any{"spaces": []any{map[string]any{
+			"id": "space", "folder": os.Getenv("ARCADERY_SPACES_FOLDER"), "machine": nil,
+			"tabs": []any{map[string]any{"name": "Orchestrator", "terminals": []any{map[string]any{"terminal": "t9", "app": "claude-code"}}}},
+		}}})
+		fmt.Fprintln(os.Stdout, string(spaces))
+		os.Exit(0)
+	case "append-hc":
+		// Stands in for hc in TestStopEndsALivingRunner: each call's words go on a line of the file it is given.
+		f, err := os.OpenFile(os.Getenv("ARCADERY_SENT_FILE"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		fmt.Fprintln(f, strings.Join(args, " "))
+		f.Close()
+		fmt.Fprintln(os.Stdout, "{}")
+		os.Exit(0)
 	case "record-hc":
 		line := os.Getenv("HC_TERMINAL_ID") + "|" + strings.Join(args, " ") + "\n"
 		_ = os.WriteFile(filepath.Join(os.Getenv("HOME"), "sent"), []byte(line), 0o644)
@@ -86,7 +124,9 @@ func sqlite3Bin(t *testing.T) string {
 	return ""
 }
 
-func writeHCShim(t *testing.T, dir, mode string, extraEnv ...string) {
+// writeShim puts a stand-in for the command name in dir: this test binary in helper mode, with the
+// variables set. It is a batch file on Windows and a shell script elsewhere, so tests that use it run on both.
+func writeShim(t *testing.T, dir, name, mode string, extraEnv ...string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		var b strings.Builder
@@ -95,8 +135,9 @@ func writeHCShim(t *testing.T, dir, mode string, extraEnv ...string) {
 		for _, kv := range extraEnv {
 			b.WriteString("set \"" + kv + "\"\r\n")
 		}
-		b.WriteString("\"" + os.Args[0] + "\" -test.run=^TestHelperProcess$ -- %*\r\n")
-		writeFile(t, filepath.Join(dir, "hc.cmd"), b.String())
+		// Quoted: outside quotes cmd reads ^ as an escape and drops it, so the pattern must be quoted.
+		b.WriteString("\"" + os.Args[0] + "\" \"-test.run=^TestHelperProcess$\" -- %*\r\n")
+		writeFile(t, filepath.Join(dir, name+".cmd"), b.String())
 		return
 	}
 	var b strings.Builder
@@ -109,11 +150,16 @@ func writeHCShim(t *testing.T, dir, mode string, extraEnv ...string) {
 		}
 	}
 	b.WriteString("exec " + shellQuote(os.Args[0]) + " -test.run=^TestHelperProcess$ -- \"$@\"\n")
-	p := filepath.Join(dir, "hc")
+	p := filepath.Join(dir, name)
 	writeFile(t, p, b.String())
 	if err := os.Chmod(p, 0o755); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func writeHCShim(t *testing.T, dir, mode string, extraEnv ...string) {
+	t.Helper()
+	writeShim(t, dir, "hc", mode, extraEnv...)
 }
 
 // program puts a shell script first in the PATH, in place of the real one.
@@ -143,14 +189,10 @@ func quick(t *testing.T, what string, do func()) {
 
 func TestFind(t *testing.T) {
 	dir := t.TempDir()
-	program(t, dir, "hc", `case "$1 $2" in
-"ls --json") echo '{"terminals":[{"address":"t1"},{"address":"t2"},{"address":"t3"}]}';;
-"get t1") echo '{"state":"live","pid":1,"reported":true,"foreground":{"pid":1},"argv":["zsh","(ref abc)"]}';; # its agent ended
-"get t2") echo '{"state":"live","argv":["zsh","(ref abc)"]}';;
-*) echo "{\"error\":\"$(cat `+dir+`/says)\"}"; exit 3;;
-esac`)
-	d := theDesk{context.Background()}
 	writeFile(t, filepath.Join(dir, "says"), "not_found")
+	writeShim(t, dir, "hc", "find-hc", "ARCADERY_FIND_SAYS="+filepath.Join(dir, "says"))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	d := theDesk{context.Background()}
 	for ref, want := range map[string]string{"abc": "t2", "xyz": "", "": ""} {
 		if got, err := d.find(ref); got != want || err != nil {
 			t.Errorf("%q is in %q (%v), want %q", ref, got, err, want)
@@ -179,8 +221,9 @@ func TestHelperIsARunner(t *testing.T) {
 func TestStopEndsALivingRunner(t *testing.T) {
 	s := newStand(t)
 	bin := filepath.Join(s.home, "bin")
-	program(t, bin, "herdr-app", `echo '{"spaces":[{"id":"space","folder":"`+jsonIn(s.folder)+`","machine":null,"tabs":[{"name":"Orchestrator","terminals":[{"terminal":"t9","app":"claude-code"}]}]}]}'`)
-	program(t, bin, "hc", `echo "$@" >>`+s.home+`/sent; echo '{}'`)
+	writeShim(t, bin, "herdr-app", "spaces-app", "ARCADERY_SPACES_FOLDER="+s.folder)
+	writeShim(t, bin, "hc", "append-hc", "ARCADERY_SENT_FILE="+filepath.Join(s.home, "sent"))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	c := exec.Command(os.Args[0], "-test.run=^TestHelperIsARunner$", "-test.v")
 	c.Env = append(os.Environ(), "RUN_FOLDER="+s.folder)
 	out, err := c.StdoutPipe()

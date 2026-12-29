@@ -152,6 +152,7 @@ func TestNoHardcodedUnixTools(t *testing.T) {
 			continue
 		}
 		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel) // Windows separators would never match the slash paths below
 		for i, line := range strings.Split(string(data), "\n") {
 			// Skip Go/JS comment-only lines.
 			trimmed := strings.TrimSpace(line)

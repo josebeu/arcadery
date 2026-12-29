@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -93,8 +94,13 @@ func newStand(t *testing.T) *stand {
 	writeFile(t, filepath.Join(home, ".grok/config.toml"), "[models]\ndefault = \"grok-4.7\"\nallowed_models = [\"grok-4.7\"]\n")
 	// A fake opencode answers `session export` from the stand's own files, as the real one
 	// reads SQLite: OpenCode conversations are taken from it, never from stand files.
-	writeFile(t, filepath.Join(home, "bin", "opencode"), "#!/usr/bin/env python3\nimport os,sys,pathlib\nif len(sys.argv) > 3 and sys.argv[1:3] == ['session', 'export']:\n    p = pathlib.Path(os.environ.get('HOME', '')) / '.opencode-fake' / (sys.argv[3] + '.json')\n    if p.exists():\n        sys.stdout.write(p.read_text())\n        sys.exit(0)\nsys.exit(1)\n")
-	os.Chmod(filepath.Join(home, "bin", "opencode"), 0o755)
+	if runtime.GOOS == "windows" {
+		// Windows can't start a script with a #! line: a .cmd re-runs this test binary as the export helper.
+		writeFile(t, filepath.Join(home, "bin", "opencode.cmd"), "@echo off\r\nset \"ARCADERY_FAKE_OPENCODE=1\"\r\n\""+os.Args[0]+"\" -test.run=^TestFakeOpencodeExport$ -- %*\r\n")
+	} else {
+		writeFile(t, filepath.Join(home, "bin", "opencode"), "#!/usr/bin/env python3\nimport os,sys,pathlib\nif len(sys.argv) > 3 and sys.argv[1:3] == ['session', 'export']:\n    p = pathlib.Path(os.environ.get('HOME', '')) / '.opencode-fake' / (sys.argv[3] + '.json')\n    if p.exists():\n        sys.stdout.write(p.read_text())\n        sys.exit(0)\nsys.exit(1)\n")
+		os.Chmod(filepath.Join(home, "bin", "opencode"), 0o755)
+	}
 	t.Setenv("PATH", filepath.Join(home, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	s := &stand{t: t, home: home, folder: filepath.Join(home, "toy"), clock: time.Now().Truncate(time.Second), terms: map[string]*standTerm{}, screens: map[string]string{}, front: map[string]bool{}, beside: map[string]string{}, chief: true, chiefGlance: glance{live: true, status: "idle"}}
 	// Grok's per-session usage comes from the stand's own turn counts, as `grok usage` keeps them.
@@ -2243,7 +2249,7 @@ func (s *stand) worktrees() []string {
 	var out []string
 	for _, line := range strings.Split(s.git(s.folder, "worktree", "list", "--porcelain"), "\n") {
 		if path, ok := strings.CutPrefix(line, "worktree "); ok {
-			out = append(out, path)
+			out = append(out, filepath.FromSlash(path)) // git prints forward slashes, Windows paths have backslashes
 		}
 	}
 	sort.Strings(out)
@@ -2828,6 +2834,9 @@ func TestWorkflowTypesNothingWhileItCannotSeeThatThereIsNoDialog(t *testing.T) {
 func TestWorkflowKeepsAnEditedSkipWorktreeFileWithAnUnusualName(t *testing.T) {
 	for _, name := range []string{"café.txt", `say "hi".txt`, "a\tb.txt", `back\slash.txt`} {
 		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.ContainsAny(name, "\"\t") {
+				t.Skip("Windows file names can't contain a double quote or a tab")
+			}
 			s := newStand(t)
 			writeFile(t, filepath.Join(s.folder, name), "first\n")
 			s.git(s.folder, "add", "--", name)
@@ -3058,7 +3067,7 @@ func TestPreflight(t *testing.T) {
 		t.Errorf("preflight(opencode) with down Splash = %v, want error mentioning Splash", err)
 	}
 	checkOpenCodeServer = origOC
-	if os.Geteuid() != 0 {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 { // Windows: chmod 0 doesn't stop reads, so there is no unreadable folder to make
 		unreadableCodex := filepath.Join(t.TempDir(), ".codex")
 		if err := os.MkdirAll(unreadableCodex, 0o755); err != nil {
 			t.Fatal(err)
@@ -3078,7 +3087,7 @@ func TestPreflight(t *testing.T) {
 	if err := preflight(grokCLI, missing); err == nil {
 		t.Error("preflight with missing home should fail")
 	}
-	if os.Geteuid() != 0 {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 { // Windows: chmod 0 doesn't stop reads, so there is no unreadable folder to make
 		unreadable := filepath.Join(t.TempDir(), ".grok")
 		if err := os.MkdirAll(unreadable, 0o755); err != nil {
 			t.Fatal(err)
@@ -5491,4 +5500,27 @@ func TestWorkflowJiraStoryBranchName(t *testing.T) {
 	if r := runOf(s.folder, "PAY-101"); r == nil || r.Branch != "story/PAY-101" {
 		t.Fatalf("expected branch story/PAY-101, got %+v", r)
 	}
+}
+
+// TestFakeOpencodeExport is the stand's `opencode session export` on Windows, where the python script
+// can't run: the .cmd shim re-runs this test binary with ARCADERY_FAKE_OPENCODE=1 and these arguments.
+func TestFakeOpencodeExport(t *testing.T) {
+	if os.Getenv("ARCADERY_FAKE_OPENCODE") != "1" {
+		t.Skip("only as the stand's opencode shim, re-run from its .cmd")
+	}
+	args := os.Args
+	for i, a := range args {
+		if a == "--" {
+			args = args[i+1:]
+			break
+		}
+	}
+	if len(args) == 3 && args[0] == "session" && args[1] == "export" {
+		home, _ := os.UserHomeDir()
+		if raw, err := os.ReadFile(filepath.Join(home, ".opencode-fake", args[2]+".json")); err == nil {
+			os.Stdout.Write(raw)
+			os.Exit(0)
+		}
+	}
+	os.Exit(1)
 }

@@ -780,7 +780,9 @@ func TestRetroReadsTheNewestMain(t *testing.T) {
 	s.refuses("no heading for 1.1.0")
 
 	s = behind(true) // without a network, what is here decides
-	os.RemoveAll(s.origin)
+	if err := os.RemoveAll(s.origin); err != nil {
+		t.Fatal(err)
+	}
 	s.refuses("no tag v1.1.0")
 	s.git(s.top, "tag", "v1.1.0")
 	s.refuses("no heading for 1.1.0")
@@ -805,7 +807,9 @@ func TestRetroAsksOnlyForWhatAProjectHas(t *testing.T) {
 	s.passes("v1.1.0")
 
 	s = newReleased(t)
-	os.RemoveAll(filepath.Join(s.top, ".git"))
+	if err := os.RemoveAll(filepath.Join(s.top, ".git")); err != nil {
+		t.Fatal(err)
+	}
 	s.passes(nil)
 
 	r := load(t, strings.Replace(going, `"ready": true`, `"tag": "v1.1.0", "stage": {"at": "retro", "round": 1}`, 1))
@@ -1046,8 +1050,8 @@ func TestSoloOnAntigravity(t *testing.T) {
 
 	writeAgy := func(id, parent string, at time.Time, model, msg, content string) {
 		t.Helper()
-		runSQL(fmt.Sprintf(`insert into conversation_summaries values ('%s', '%s', '["file://%s"]', '%s');`,
-			id, parent, s.dir, at.UTC().Format("2006-01-02 15:04:05")))
+		runSQL(fmt.Sprintf(`insert into conversation_summaries values ('%s', '%s', '%s', '%s');`,
+			id, parent, agyWorkspaces(s.dir), at.UTC().Format("2006-01-02 15:04:05")))
 		u, _ := json.Marshal(map[string]any{
 			"type": "USER_INPUT", "created_at": at.UTC().Format(time.RFC3339),
 			"content": "You are Ada, running on Antigravity.",
@@ -1114,7 +1118,7 @@ func TestAgySoloReviewPrefersFullTranscript(t *testing.T) {
 	db := filepath.Join(agyDir, "conversation_summaries.db")
 	if out, err := exec.Command(sqlite3Bin(t), db,
 		`create table conversation_summaries (conversation_id text, parent_conversation_id text, workspace_uris text, last_modified_time datetime);
-		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '["file://`+jsonIn(s.dir)+`"]', '2026-12-26 21:00:00');`,
+		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '`+agyWorkspaces(s.dir)+`', '2026-12-26 21:00:00');`,
 	).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3: %v (%s)", err, out)
 	}

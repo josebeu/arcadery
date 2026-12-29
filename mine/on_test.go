@@ -1024,11 +1024,12 @@ func TestAgySitterNoHerdrAddDirAndPersistentRole(t *testing.T) {
 	}
 
 	// 4. Edge cases: invalid/null settings.json and root/empty s.folder never emit malformed rules.
+	sep := string(os.PathSeparator)
 	for _, raw := range []string{"{bad json", `{"permissions":null}`, `{"permissions":{"allow":null}}`} {
 		os.WriteFile(filepath.Join(agyCfgDir, "settings.json"), []byte(raw), 0o600)
 		s := sitter{name: "Root", home: leadHome, folder: string(os.PathSeparator)}
 		got := agySitterSettings(s)
-		if got == "" || strings.Contains(got, "/-worktrees") || strings.Contains(got, "read_file(/)") {
+		if got == "" || strings.Contains(got, sep+"-worktrees") || strings.Contains(got, "read_file("+sep+")") {
 			t.Errorf("raw=%s produced malformed settings: %q", raw, got)
 		}
 	}

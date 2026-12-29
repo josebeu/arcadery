@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,9 +53,9 @@ func TestStepTokensFromAllAgents(t *testing.T) {
 	os.MkdirAll(filepath.Join(agyDir, "brain", "c3", ".system_generated", "logs"), 0o755)
 	db := filepath.Join(agyDir, "conversation_summaries.db")
 	sql := `create table conversation_summaries(conversation_id text, parent_conversation_id text, workspace_uris text, last_modified_time text);
-insert into conversation_summaries values('c1', '', '["file://` + jsonIn(proj) + `"]', '2026-12-12 22:15:00');
+insert into conversation_summaries values('c1', '', '` + agyWorkspaces(proj) + `', '2026-12-12 22:15:00');
 insert into conversation_summaries values('c2', 'c1', '[]', '2026-12-12 22:16:00');
-insert into conversation_summaries values('c3', '', '["file://` + other + `"]', '2026-12-12 22:17:00');`
+insert into conversation_summaries values('c3', '', '` + agyWorkspaces(other) + `', '2026-12-12 22:17:00');`
 	if out, err := exec.Command(sqlite3Bin(t), db, sql).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 setup: %v %s", err, out)
 	}
@@ -303,5 +305,68 @@ func TestCodexSessionTokensAndFiles(t *testing.T) {
 	w := &workflow{}
 	if w.lastWrite(&session{Harness: codexCLI, ID: id}).IsZero() {
 		t.Error("lastWrite(codex) returned zero")
+	}
+}
+
+// agyWorkspaces is a conversation's workspace_uris as Antigravity keeps them: a JSON list of folder
+// URIs, file:///path on Unix and file:///C:/path on Windows, quoted for the SQL that stores it.
+func agyWorkspaces(folders ...string) string {
+	uris := make([]string, 0, len(folders))
+	for _, f := range folders {
+		u := url.URL{Scheme: "file", Path: filepath.ToSlash(f)}
+		if !strings.HasPrefix(u.Path, "/") {
+			u.Path = "/" + u.Path
+		}
+		uris = append(uris, u.String())
+	}
+	b, _ := json.Marshal(uris)
+	return string(b)
+}
+
+// A file URI names a folder as the system writes paths. The Windows forms are read on any system.
+func TestFileURIPathOnEachSystem(t *testing.T) {
+	for _, c := range []struct {
+		goos, raw, want string
+		ok              bool
+	}{
+		{"windows", "file:///C:/Work/app", "C:\\Work\\app", true},
+		{"windows", "file:///c:/Work/app", "C:\\Work\\app", true},
+		{"windows", "file:///c%3A/x", "C:\\x", true},
+		{"windows", "file:///C%3a/My%20Docs", "C:\\My Docs", true},
+		{"windows", "file:///C:/", "C:\\", true},
+		{"windows", "file:///C:", "C:\\", true},
+		{"windows", "file://localhost/D:/x", "D:\\x", true},
+		{"windows", "file://C:/x", "", false},
+		{"windows", "file://server/share/x", "", false},
+		{"windows", "file://C:\\x", "", false},
+		{"windows", "https:///C:/x", "", false},
+		{"unix", "file:///tmp/x", "/tmp/x", true},
+		{"unix", "file:///", "/", true},
+		{"unix", "file:///C:/x", "/C:/x", true},
+		{"unix", "file:///c%3A/x", "/c:/x", true},
+		{"unix", "file://localhost/tmp/x", "/tmp/x", true},
+		{"unix", "file://C:/x", "", false},
+	} {
+		got, ok := fileURIPathOS(c.raw, c.goos)
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s %q: got %q %v, want %q %v", c.goos, c.raw, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+// A drive letter in another case is the same folder on Windows, and only there.
+func TestUnderAnyFoldsWindowsDriveCase(t *testing.T) {
+	roots := []string{"C:\\Work\\app"}
+	if !underAnyFold("c:\\work\\app\\sub", roots, true, "\\") {
+		t.Error("on Windows a drive letter in lower case should still be under the folder")
+	}
+	if underAnyFold("c:\\Work\\app\\sub", roots, false, "\\") {
+		t.Error("without folding, a drive in another case should not match")
+	}
+	if underAnyFold("C:\\Work\\app2", roots, true, "\\") {
+		t.Error("a sibling folder that shares a name's start must not match")
+	}
+	if !underAnyFold("/tmp/a/b", []string{"/tmp/a"}, false, "/") || underAnyFold("/tmp/ab", []string{"/tmp/a"}, false, "/") {
+		t.Error("Unix paths match whole folder names only")
 	}
 }
