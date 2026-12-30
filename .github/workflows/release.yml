@@ -64,9 +64,11 @@ jobs:
           if [ "$PUBLISH" = "true" ]; then
             REF="refs/tags/${TAG}"
           fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
-          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=${TAG}"
+            echo "publish=${PUBLISH}"
+            echo "ref=${REF}"
+          } >> "$GITHUB_OUTPUT"
           echo "Resolved TAG=${TAG} PUBLISH=${PUBLISH} REF=${REF}"
 
       - name: Checkout
