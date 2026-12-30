@@ -1,0 +1,259 @@
+name: Governance & CLA
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited] # edited: ticking the CLA box runs the check again
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: governance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: Governance, Notices & CLA
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify required legal, governance, and attribution files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          errors = []
+          required_files = [
+              "LICENSE",
+              "LICENSES/Elastic-2.0.txt",
+              "LICENSES/Apache-2.0.txt",
+              "LICENSES/OFL-1.1.txt",
+              "CLA.md",
+              "TRADEMARKS.md",
+              "CONTRIBUTING.md",
+              "CODE_OF_CONDUCT.md",
+              "SECURITY.md",
+              "SUPPORT.md",
+              "THIRD-PARTY-NOTICES.txt",
+          ]
+          for rel in required_files:
+              if not Path(rel).is_file():
+                  errors.append(f"missing required governance/legal file: {rel}")
+
+          adapted_sidebar = [
+              "mods/arcadery-sidebar/spaces.js",
+              "mods/arcadery-sidebar/agents.js",
+              "mods/arcadery-sidebar/sidebar.js",
+              "mods/arcadery-sidebar/menus.js",
+              "mods/arcadery-sidebar/main.js",
+          ]
+          for rel in adapted_sidebar:
+              p = Path(rel)
+              if not p.is_file():
+                  errors.append(f"missing adapted sidebar file: {rel}")
+                  continue
+              head = p.read_text(encoding="utf-8")[:300]
+              if "Apache-2.0" not in head or "Modified" not in head:
+                  errors.append(f"{rel}: missing Apache-2.0 §4(b) modification header")
+
+          notices_path = Path("THIRD-PARTY-NOTICES.txt")
+          if notices_path.is_file():
+              notices = notices_path.read_text(encoding="utf-8")
+              for token in [
+                  "Herdr",
+                  "Apache License 2.0",
+                  "OFL-1.1",
+                  "Atkinson Hyperlegible",
+                  "DM Mono",
+                  "Plus Jakarta Sans",
+                  "Go Standard Library",
+              ]:
+                  if token not in notices:
+                      errors.append(f"THIRD-PARTY-NOTICES.txt: missing required attribution {token!r}")
+
+          if errors:
+              for e in errors:
+                  print(e, file=sys.stderr)
+              sys.exit(1)
+          print("Verified all governance files, Apache-2.0 §4(b) headers, and THIRD-PARTY-NOTICES.txt attributions.")
+          PY
+
+      # Sign-offs (DCO) are checked by standards.yml.
+      - name: Verify the PR author's verbatim CLA confirmation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          repo = os.environ["REPO"]
+          pr_num = os.environ["PR_NUMBER"]
+          cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
+
+          def find_run(s, ticks, start=0):
+              n, want = len(s), len(ticks)
+              i = start
+              while i < n:
+                  if s[i] == "`":
+                      j = i
+                      while j < n and s[j] == "`":
+                          j += 1
+                      if j - i == want:
+                          return i
+                      i = j
+                  else:
+                      i += 1
+              return -1
+
+          def lines(text):
+              """The lines a reader sees as the writer's own: no HTML comment, code block/span or quote."""
+              text = (text or "").replace("\r\n", "\n")
+              raw_lines = text.split("\n")
+              kept = []
+              fence = ""
+              in_comment = False
+              for line in raw_lines:
+                  if in_comment:
+                      end = line.find("-->")
+                      if end < 0:
+                          continue
+                      line = line[end + 3:]
+                      in_comment = False
+                  if fence:
+                      if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*", line):
+                          fence = ""
+                      continue
+                  open_m = re.match(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$", line)
+                  if open_m:
+                      fence = open_m[1] or open_m[2]
+                      continue
+                  # Drop HTML comments outside single-line inline code spans; leave intact spans (like `phrase`) for plain().
+                  out, i, n = [], 0, len(line)
+                  while i < n:
+                      if line.startswith("<!--", i):
+                          end = line.find("-->", i + 4)
+                          if end < 0:
+                              in_comment = True
+                              break
+                          i = end + 3
+                          continue
+                      if line[i] == "`":
+                          j = i
+                          while j < n and line[j] == "`":
+                              j += 1
+                          ticks = line[i:j]
+                          end = find_run(line, ticks, j)
+                          if end < 0:
+                              out.append(ticks)
+                              i = j
+                          else:
+                              out.append(line[i:end + len(ticks)])
+                              i = end + len(ticks)
+                          continue
+                      out.append(line[i])
+                      i += 1
+                  cleaned = "".join(out)
+                  kept.append(cleaned)
+              quoted = False
+              in_span = ""
+              for line in kept:
+                  if in_span:
+                      end = find_run(line, in_span)
+                      if end >= 0:
+                          line = line[end + len(in_span):]
+                          in_span = ""
+                      else:
+                          continue
+                  # Track unclosed inline backtick runs that open a multi-line code span.
+                  i, n = 0, len(line)
+                  unclosed = ""
+                  while i < n:
+                      if line[i] == "`":
+                          j = i
+                          while j < n and line[j] == "`":
+                              j += 1
+                          ticks = line[i:j]
+                          end = find_run(line, ticks, j)
+                          if end < 0:
+                              unclosed = ticks
+                              break
+                          i = end + len(ticks)
+                      else:
+                          i += 1
+                  if unclosed:
+                      in_span = unclosed
+                      continue
+                  # A line right after a quoted one continues the quote.
+                  quoted = bool(line.lstrip().startswith(">") or (quoted and line.strip()))
+                  if not quoted:
+                      yield line.rstrip()
+
+          def ticked(line):
+              return bool(re.fullmatch(r" {0,3}[-*+] \[[xX]\] +" + re.escape(cla_phrase), line))
+
+          def plain(line):
+              return bool(re.fullmatch(r" {0,3}(`?)" + re.escape(cla_phrase) + r"\1", line))
+
+          def gh_json(endpoint, paginate=False):
+              cmd = ["gh", "api", endpoint]
+              if paginate:
+                  cmd.extend(["--paginate", "--slurp"])
+              out = subprocess.check_output(cmd, text=True)
+              data = json.loads(out)
+              if paginate:
+                  flat = []
+                  for page in data:
+                      if isinstance(page, list):
+                          flat.extend(page)
+                      else:
+                          flat.append(page)
+                  return flat
+              return data
+
+          pr = gh_json(f"repos/{repo}/pulls/{pr_num}")
+          user = pr.get("user") or {}
+          author = user.get("login", "")
+          # The logins GitHub itself reports, never anything the author can type.
+          owner = ((((pr.get("base") or {}).get("repo") or {}).get("owner")) or {}).get("login", "")
+          if author and author == owner:
+              print(f"CLA confirmation skipped: PR #{pr_num} is by @{author}, the owner of {repo}, who the agreement is made with.")
+              sys.exit(0)
+          if author == "dependabot[bot]" and user.get("type") == "Bot":
+              print(f"CLA confirmation skipped: PR #{pr_num} is by Dependabot (automated dependency update).")
+              sys.exit(0)
+          body = pr.get("body") or ""
+          comments = gh_json(f"repos/{repo}/issues/{pr_num}/comments", paginate=True)
+
+          errors = []
+          said = [body] + [cm.get("body") for cm in comments if (cm.get("user") or {}).get("login", "") == author]
+          cla_ok = any(ticked(line) or plain(line) for text in said for line in lines(text))
+          if not cla_ok:
+              errors.append(
+                  f"PR #{pr_num} (author @{author}): missing CLA confirmation. Tick its box in the PR description, or write this sentence on a line of its own there or in a comment (after commenting, edit the description so this check runs again): {cla_phrase}"
+              )
+
+          if errors:
+              for e in errors:
+                  print(e, file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified verbatim CLA acceptance by @{author}.")
+          PY

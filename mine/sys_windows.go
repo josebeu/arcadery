@@ -126,6 +126,10 @@ func terminateProcess(pid int) error {
 	return syscall.TerminateProcess(h, 1)
 }
 
+// stopRunner asks a runner to stop: Windows delivers no signal to it, so the request beside its
+// run file is what it watches for (watchStopRequest), and the process is never killed.
+func stopRunner(r *run) error { return writeStopRequest(r.stopPath(), r.Pid, r.Began) }
+
 func terminateProcessGroup(pid int) {
 	for _, k := range kidsOf(pid) {
 		if n, err := strconv.Atoi(k); err == nil {

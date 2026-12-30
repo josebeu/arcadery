@@ -39,7 +39,7 @@ func TestHarnessDetailsCodexReviewOnly(t *testing.T) {
 
 func TestBuildFlowSpecReadsLiveConfig(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	base := filepath.Join(home, ".config", "herdr-app", "mine")
 	writeFile(t, filepath.Join(base, "worker-rules.md"), "# Rules\n- Rule one\n- Rule two\n")
 	writeFile(t, filepath.Join(base, "skills", "adversarial-review", "SKILL.md"), "# Review\nline 2\n")

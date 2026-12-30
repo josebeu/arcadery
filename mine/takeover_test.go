@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -385,11 +384,10 @@ func TestTakenIsHandedOver(t *testing.T) {
 }
 
 func TestCommandGoesOutAsThePersons(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	t.Setenv("HC_TERMINAL_ID", "t9")
 	bin := t.TempDir()
-	writeFile(t, filepath.Join(bin, "hc"), "#!/bin/sh\necho \"$HC_TERMINAL_ID|$*\" > \"$HOME/sent\"\n")
-	os.Chmod(filepath.Join(bin, "hc"), 0o755)
+	writeHCShim(t, bin, "record-hc")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if err := (theDesk{}).command("t1", "/solo 1.1.0"); err != nil {
 		t.Fatal(err)
@@ -764,7 +762,7 @@ func TestSoloNamesWhatItEndedWhenTheRoadmapCannotBeWritten(t *testing.T) {
 
 // A second runner that has the version while this one waits for Solo: this one sends and writes nothing more.
 func TestSoloGivesWayToASecondRunner(t *testing.T) {
-	other := exec.Command("sleep", "60")
+	other := helperSleepCmd(t)
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -798,7 +796,7 @@ func TestSoloGivesWayToASecondRunner(t *testing.T) {
 // It gives way too when a tab it still has to close can be closed only then, and when it is stopped then.
 func TestSoloGivesWayWithoutTouchingTheRun(t *testing.T) {
 	for _, stop := range []bool{false, true} {
-		other := exec.Command("sleep", "60")
+		other := helperSleepCmd(t)
 		if err := other.Start(); err != nil {
 			t.Fatal(err)
 		}

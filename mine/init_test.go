@@ -12,7 +12,7 @@ import (
 
 func TestSetupStatusInitAndLeadAdd(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HERDR_APP_HOME", "")
 	appHome := filepath.Join(home, ".config", "herdr-app")
 	// Copy templates into temp appHome/mine/templates.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -115,15 +116,15 @@ func grokSessionTokens(id string, from, to time.Time) tokenCount {
 func parseGrokUsage(out []byte, from, to time.Time) (tokenCount, bool) {
 	var doc struct {
 		Session struct {
-			Input   int64 `json:"inputTokens"`
-			Cached  int64 `json:"cachedReadTokens"`
-			Output  int64 `json:"outputTokens"`
+			Input  int64 `json:"inputTokens"`
+			Cached int64 `json:"cachedReadTokens"`
+			Output int64 `json:"outputTokens"`
 		} `json:"session"`
 		Turns []struct {
-			Ended   time.Time `json:"endedAt"`
-			Input   int64     `json:"inputTokens"`
-			Cached  int64     `json:"cachedReadTokens"`
-			Output  int64     `json:"outputTokens"`
+			Ended  time.Time `json:"endedAt"`
+			Input  int64     `json:"inputTokens"`
+			Cached int64     `json:"cachedReadTokens"`
+			Output int64     `json:"outputTokens"`
 		} `json:"turns"`
 	}
 	if json.Unmarshal(out, &doc) != nil {
@@ -171,10 +172,10 @@ func parseOpencodeTokens(out []byte, from, to time.Time) (tokenCount, bool) {
 				Created int64 `json:"created"`
 			} `json:"time"`
 			Tokens *struct {
-				Input    int64 `json:"input"`
-				Output   int64 `json:"output"`
+				Input     int64 `json:"input"`
+				Output    int64 `json:"output"`
 				Reasoning int64 `json:"reasoning"`
-				Cache    struct {
+				Cache     struct {
 					Read  int64 `json:"read"`
 					Write int64 `json:"write"`
 				} `json:"cache"`
@@ -443,12 +444,52 @@ func underScope(path string, scope rootScope) bool {
 }
 
 func underAny(p string, roots []string) bool {
+	return underAnyFold(p, roots, runtime.GOOS == "windows", string(os.PathSeparator))
+}
+
+// underAnyFold is underAny with the system's rules given. On Windows folder names, the drive letter
+// included, are the same in either case, so the case is folded there.
+func underAnyFold(p string, roots []string, fold bool, sep string) bool {
+	if fold {
+		p = strings.ToLower(p)
+	}
 	for _, r := range roots {
-		if p == r || strings.HasPrefix(p, r+string(os.PathSeparator)) {
+		if fold {
+			r = strings.ToLower(r)
+		}
+		if p == r || strings.HasPrefix(p, r+sep) {
 			return true
 		}
 	}
 	return false
+}
+
+// fileURIPath is the folder a file:/// URI names, as this system writes paths. Only the plain form
+// is read: the file scheme, and no host or localhost. url.Parse decodes percent-escapes, so
+// "/c%3A/x" reads as "/c:/x". On Windows a path that starts with a drive, "/C:/x", becomes C:\x with
+// the drive letter upper-cased; Unix paths stay as they are, "/C:/x" included.
+func fileURIPath(raw string) (string, bool) {
+	return fileURIPathOS(raw, runtime.GOOS)
+}
+
+func fileURIPathOS(raw, goos string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") {
+		return "", false
+	}
+	p := u.Path
+	if goos != "windows" || len(p) < 3 || p[0] != '/' || p[2] != ':' || !isDriveLetter(p[1]) {
+		return p, true
+	}
+	rest := strings.ReplaceAll(p[3:], "/", "\\")
+	if rest == "" {
+		rest = "\\"
+	}
+	return strings.ToUpper(p[1:2]) + ":" + rest, true
+}
+
+func isDriveLetter(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 func inWindow(ts, from, to time.Time) bool {
@@ -593,7 +634,7 @@ func agyMatchesRoots(foldersJSON string, scope rootScope) bool {
 		return false
 	}
 	for _, raw := range uris {
-		if u, err := url.Parse(raw); err == nil && underScope(u.Path, scope) {
+		if p, ok := fileURIPath(raw); ok && underScope(p, scope) {
 			return true
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func makeGrokSQLite(t *testing.T, home, id string, blobs ...struct {
 		h := strings.ToUpper(hex.EncodeToString(b.raw))
 		sql.WriteString("INSERT OR REPLACE INTO cursorDiskKV (key, value) VALUES ('" + b.key + "', X'" + h + "');\n")
 	}
-	cmd := exec.Command("/usr/bin/sqlite3", db)
+	cmd := exec.Command(sqlite3Bin(t), db)
 	cmd.Stdin = strings.NewReader(sql.String())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 setup: %v: %s", err, out)
@@ -35,7 +36,7 @@ func makeGrokSQLite(t *testing.T, home, id string, blobs ...struct {
 
 func TestGrokSQLiteReadsJSONAndIgnoresProtobuf(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-1"
 	proto := []byte{0x0a, 0x05, 0xff, 0xfe, 0x00, 0x01, 0x80} // invalid UTF-8 / protobuf
 	userJSON := []byte(`{"role":"user","message":{"content":"<user_query>(Barrage, ref abc123)\nBuild it</user_query>"}}`)
@@ -69,7 +70,7 @@ func TestGrokSQLiteReadsJSONAndIgnoresProtobuf(t *testing.T) {
 
 func TestGrokSQLiteDirectContentField(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-direct"
 	makeGrokSQLite(t, home, id,
 		struct {
@@ -93,7 +94,7 @@ func TestGrokSQLiteDirectContentField(t *testing.T) {
 
 func TestGrokSQLiteReadsWAL(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-wal"
 	db := makeGrokSQLite(t, home, id,
 		struct {
@@ -103,10 +104,11 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 	)
 	// Switch to WAL mode and hold an open reader transaction so the subsequent write stays
 	// uncheckpointed in session.sqlite-wal only.
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
+	sqlite := sqlite3Bin(t)
+	if out, err := exec.Command(sqlite, db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
 		t.Fatalf("wal pragma: %v %s", err, out)
 	}
-	reader := exec.Command("/usr/bin/sqlite3", db)
+	reader := exec.Command(sqlite, db)
 	readerIn, err := reader.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +133,7 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 	}
 
 	assistantHex := strings.ToUpper(hex.EncodeToString([]byte(`{"role":"assistant","content":"BUILT abcdef123456"}`)))
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+assistantHex+"');").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite, db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+assistantHex+"');").CombinedOutput(); err != nil {
 		t.Fatalf("wal insert: %v %s", err, out)
 	}
 
@@ -140,7 +142,10 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 		t.Fatalf("expected non-empty WAL file %s, got stat=%v err=%v", walPath, st, err)
 	}
 	// Confirm immutable=1 truly cannot see the WAL-only row.
-	immOut, _ := exec.Command("/usr/bin/sqlite3", "-readonly", "-json", "file:"+db+"?immutable=1", "select key from cursorDiskKV where key='kv:2'").Output()
+	immOut, err := exec.Command(sqlite, "-readonly", "-json", "file:"+filepath.ToSlash(db)+"?immutable=1", "select key from cursorDiskKV where key='kv:2'").Output()
+	if err != nil {
+		t.Fatalf("immutable=1 read failed, so the check below would prove nothing: %v", err)
+	}
 	if strings.Contains(string(immOut), "kv:2") {
 		t.Fatalf("immutable=1 unexpectedly saw kv:2; test did not isolate verdict in WAL")
 	}
@@ -152,6 +157,9 @@ func TestGrokSQLiteReadsWAL(t *testing.T) {
 }
 
 func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a read-only folder doesn't stop SQLite making its -shm and -wal files on Windows, so this check can't fail there")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permissions")
 	}
@@ -163,10 +171,11 @@ func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
 			raw []byte
 		}{"kv:1", []byte(`{"role":"user","content":"old"}`)},
 	)
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
+	sqlite := sqlite3Bin(t)
+	if out, err := exec.Command(sqlite, db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
 		t.Fatalf("wal pragma: %v %s", err, out)
 	}
-	reader := exec.Command("/usr/bin/sqlite3", db)
+	reader := exec.Command(sqlite, db)
 	readerIn, err := reader.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +199,7 @@ func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	newHex := strings.ToUpper(hex.EncodeToString([]byte(`{"role":"assistant","content":"BUILT new"}`)))
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+newHex+"');").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite, db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:2', X'"+newHex+"');").CombinedOutput(); err != nil {
 		t.Fatalf("wal insert: %v %s", err, out)
 	}
 	// Remove -shm and make dir read-only so plain sqlite3 -readonly -json fails while -wal is non-empty.
@@ -209,7 +218,7 @@ func TestQueryDoesNotFallbackToImmutableWithWAL(t *testing.T) {
 
 func TestGrokSQLiteTalkCacheSourceSwitchesToSameSizeJSONL(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-same-size"
 	db := makeGrokSQLite(t, home, id,
 		struct {
@@ -247,7 +256,7 @@ func TestGrokSQLiteTalkCacheSourceSwitchesToSameSizeJSONL(t *testing.T) {
 
 func TestGrokSQLitePrefersJSONL(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-both"
 	makeGrokSQLite(t, home, id,
 		struct {
@@ -268,7 +277,7 @@ func TestGrokSQLitePrefersJSONL(t *testing.T) {
 
 func TestGrokSQLiteMissingOrUnreadableNotCached(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "grok-sess-fail"
 	w := &workflow{}
 	s := &session{Harness: grokCLI, ID: id, Ref: "ref1"}
@@ -281,27 +290,30 @@ func TestGrokSQLiteMissingOrUnreadableNotCached(t *testing.T) {
 		t.Fatalf("failed/missing sqlite read must not be cached in w.talks")
 	}
 
-	// Create unreadable db (chmod 000).
 	db := makeGrokSQLite(t, home, id,
 		struct {
 			key string
 			raw []byte
 		}{"kv:1", []byte(`{"role":"assistant","content":"BUILT 9999999999999"}`)},
 	)
-	if err := os.Chmod(db, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(db, 0o644) })
-
-	if got := w.talk(s); len(got.turns) != 0 {
-		// Note: running as root would bypass chmod 0; skip only if root can read it.
-		if os.Geteuid() != 0 {
-			t.Fatalf("unreadable sqlite invented turns: %+v", got.turns)
+	// Unreadable db (chmod 000). Windows' chmod only sets read-only, so there the file stays readable
+	// and this part is left out: a read that fails can't be made that way on Windows.
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(db, 0); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if os.Geteuid() != 0 {
-		if _, cached := w.talks[id]; cached {
-			t.Fatalf("unreadable sqlite read must not be cached in w.talks")
+		t.Cleanup(func() { os.Chmod(db, 0o644) })
+
+		if got := w.talk(s); len(got.turns) != 0 {
+			// Note: running as root would bypass chmod 0; skip only if root can read it.
+			if os.Geteuid() != 0 {
+				t.Fatalf("unreadable sqlite invented turns: %+v", got.turns)
+			}
+		}
+		if os.Geteuid() != 0 {
+			if _, cached := w.talks[id]; cached {
+				t.Fatalf("unreadable sqlite read must not be cached in w.talks")
+			}
 		}
 	}
 
@@ -325,7 +337,7 @@ func TestGrokSQLiteMissingOrUnreadableNotCached(t *testing.T) {
 
 func TestTurnsOfAgyPrefersFullTranscript(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "agy-full-1"
 	dir := filepath.Join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs")
 	writeFile(t, filepath.Join(dir, "transcript.jsonl"),
@@ -346,7 +358,7 @@ func TestTurnsOfAgyPrefersFullTranscript(t *testing.T) {
 
 func TestCodexVerdictReaderAndTalked(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	if !hasVerdictReader(codexCLI) {
 		t.Fatal("hasVerdictReader(codexCLI) = false, want true")
 	}
@@ -377,5 +389,43 @@ func TestCodexVerdictReaderAndTalked(t *testing.T) {
 	}
 	if !turns[1].mine || !strings.HasPrefix(turns[1].text, "BUILT deadbeef123") {
 		t.Errorf("assistant turn = %+v", turns[1])
+	}
+}
+
+// A folder where the database should be can't be read on any system: nothing is cached, and the
+// database is read once it is a file again.
+func TestGrokSQLiteFolderInPlaceNotCached(t *testing.T) {
+	home := t.TempDir()
+	setHome(t, home)
+	id := "grok-sess-folder"
+	row := struct {
+		key string
+		raw []byte
+	}{"kv:1", []byte("{\"role\":\"assistant\",\"content\":\"BUILT 8888888888888\"}")}
+	db := makeGrokSQLite(t, home, id, row)
+	if err := os.Remove(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(db, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := &workflow{}
+	s := &session{Harness: grokCLI, ID: id, Ref: "ref1"}
+	if got := w.talk(s); len(got.turns) != 0 {
+		t.Fatalf("a folder in place of the database gave turns: %+v", got.turns)
+	}
+	if _, cached := w.talks[id]; cached {
+		t.Fatal("a folder read must not be cached in w.talks")
+	}
+	if err := os.Remove(db); err != nil {
+		t.Fatal(err)
+	}
+	makeGrokSQLite(t, home, id, row)
+	got := w.talk(s)
+	if len(got.turns) != 1 || got.turns[0].text != "BUILT 8888888888888" {
+		t.Fatalf("once the database is back, got %+v", got.turns)
+	}
+	if _, cached := w.talks[id]; !cached {
+		t.Error("the database read should be cached")
 	}
 }

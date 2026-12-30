@@ -38,7 +38,7 @@ func TestLeaveTalk(t *testing.T) {
 // A new conversation on Claude Code is told to read the handover; one that goes on is told nothing.
 func TestNewTalkReadsHandover(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	setHome(t, root)
 	home := filepath.Join(root, "sitter")
 	os.MkdirAll(home, 0o755)
 	os.MkdirAll(filepath.Join(root, ".config", "herdr-app", "mine"), 0o755)

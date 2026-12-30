@@ -1,0 +1,73 @@
+name: License & REUSE
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: license-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reuse-and-allowlist:
+    name: REUSE & Dependency Allowlist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: REUSE SPDX Compliance Check
+        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
+
+      - name: Verify Go stdlib-only policy and bundled font OFL-1.1 coverage
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          import tomllib
+
+          errors = []
+
+          # 1. Zero unapproved external Go dependencies in mine/go.mod.
+          gomod = Path("mine/go.mod").read_text(encoding="utf-8")
+          for lineno, line in enumerate(gomod.splitlines(), 1):
+              stripped = line.split("//", 1)[0].strip()
+              if re.match(r"^require\b", stripped):
+                  errors.append(f"mine/go.mod:{lineno}: unapproved third-party Go dependency require directive")
+
+          # 2. Required SPDX license texts exist.
+          for lic in ["LICENSES/Elastic-2.0.txt", "LICENSES/Apache-2.0.txt", "LICENSES/OFL-1.1.txt"]:
+              if not Path(lic).is_file():
+                  errors.append(f"missing required license text: {lic}")
+
+          # 3. Every bundled font file in mods/arcadery/fonts/*.ttf is covered by OFL-1.1 in REUSE.toml.
+          reuse = tomllib.loads(Path("REUSE.toml").read_text(encoding="utf-8"))
+          annotations = reuse.get("annotations", [])
+          ofl_patterns = []
+          for ann in annotations:
+              if ann.get("SPDX-License-Identifier") == "OFL-1.1":
+                  p = ann.get("path", [])
+                  ofl_patterns.extend(p if isinstance(p, list) else [p])
+          fonts = sorted(Path("mods/arcadery/fonts").glob("*.ttf"))
+          if not fonts:
+              errors.append("no bundled font files found in mods/arcadery/fonts/")
+          for font in fonts:
+              rel = font.as_posix()
+              if not any(font.match(pat) or Path(rel).match(pat) for pat in ofl_patterns):
+                  errors.append(f"{rel}: not covered by OFL-1.1 annotation in REUSE.toml")
+
+          if errors:
+              for e in errors:
+                  print(e, file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified stdlib-only mine/go.mod and OFL-1.1 coverage for {len(fonts)} fonts.")
+          PY

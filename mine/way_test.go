@@ -24,7 +24,7 @@ const adaID = "ada-session"
 func newWay(t *testing.T) *wayStand {
 	t.Helper()
 	s := &wayStand{t: t, home: t.TempDir()}
-	t.Setenv("HOME", s.home)
+	setHome(t, s.home)
 	s.dir = projectWith(t, going)
 	for _, skill := range []string{"build-spec", "adversarial-review", "test-as-user"} {
 		writeFile(t, filepath.Join(mineDir(), "skills", skill, "SKILL.md"), skill)
@@ -518,7 +518,7 @@ func TestWorkedByMark(t *testing.T) {
 
 func TestMarkedTalkOnEachHarness(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	since := time.Now().UTC().Truncate(time.Second)
 	at := since.Add(time.Second)
 	stamp := at.Format(time.RFC3339)
@@ -666,7 +666,7 @@ type released struct {
 
 func newReleased(t *testing.T) *released {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	s := &released{t: t, top: cleanPath(t.TempDir()), origin: cleanPath(t.TempDir())}
 	s.dir = filepath.Join(s.top, "mine", "pan")
 	writeFile(t, filepath.Join(s.dir, "roadmap.json"), strings.NewReplacer(`"ready": true`, `"stage": {"at": "live", "round": 1, "since": "2026-12-14T10:00:00Z"}`, `"in_progress"`, `"complete"`, `"pending"`, `"complete"`).Replace(going))
@@ -780,7 +780,9 @@ func TestRetroReadsTheNewestMain(t *testing.T) {
 	s.refuses("no heading for 1.1.0")
 
 	s = behind(true) // without a network, what is here decides
-	os.RemoveAll(s.origin)
+	if err := os.RemoveAll(s.origin); err != nil {
+		t.Fatal(err)
+	}
 	s.refuses("no tag v1.1.0")
 	s.git(s.top, "tag", "v1.1.0")
 	s.refuses("no heading for 1.1.0")
@@ -805,7 +807,9 @@ func TestRetroAsksOnlyForWhatAProjectHas(t *testing.T) {
 	s.passes("v1.1.0")
 
 	s = newReleased(t)
-	os.RemoveAll(filepath.Join(s.top, ".git"))
+	if err := os.RemoveAll(filepath.Join(s.top, ".git")); err != nil {
+		t.Fatal(err)
+	}
 	s.passes(nil)
 
 	r := load(t, strings.Replace(going, `"ready": true`, `"tag": "v1.1.0", "stage": {"at": "retro", "round": 1}`, 1))
@@ -977,7 +981,7 @@ func TestAMadeUpSessionIsRefused(t *testing.T) {
 	os.MkdirAll(filepath.Dir(db), 0o755)
 	sql := func(text string) {
 		t.Helper()
-		if out, err := exec.Command("/usr/bin/sqlite3", db, text).CombinedOutput(); err != nil {
+		if out, err := exec.Command(sqlite3Bin(t), db, text).CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
@@ -1038,7 +1042,7 @@ func TestSoloOnAntigravity(t *testing.T) {
 	runSQL := func(q string) {
 		t.Helper()
 		os.MkdirAll(agyDir, 0o755)
-		if out, err := exec.Command("sqlite3", db, q).CombinedOutput(); err != nil {
+		if out, err := exec.Command(sqlite3Bin(t), db, q).CombinedOutput(); err != nil {
 			t.Fatalf("sqlite3 %s: %v (%s)", q, err, out)
 		}
 	}
@@ -1046,8 +1050,8 @@ func TestSoloOnAntigravity(t *testing.T) {
 
 	writeAgy := func(id, parent string, at time.Time, model, msg, content string) {
 		t.Helper()
-		runSQL(fmt.Sprintf(`insert into conversation_summaries values ('%s', '%s', '["file://%s"]', '%s');`,
-			id, parent, s.dir, at.UTC().Format("2006-01-02 15:04:05")))
+		runSQL(fmt.Sprintf(`insert into conversation_summaries values ('%s', '%s', '%s', '%s');`,
+			id, parent, agyWorkspaces(s.dir), at.UTC().Format("2006-01-02 15:04:05")))
 		u, _ := json.Marshal(map[string]any{
 			"type": "USER_INPUT", "created_at": at.UTC().Format(time.RFC3339),
 			"content": "You are Ada, running on Antigravity.",
@@ -1075,6 +1079,9 @@ func TestSoloOnAntigravity(t *testing.T) {
 
 	writeAgy(agyAda, "", time.Now(), "gemini-helium-medium", "", "hi")
 	s.must("stage", "1.1.0", "build", "--way", "solo")
+	// A step counts what its session used from the step's start, which the roadmap keeps to the
+	// second. The transcript is written after each stage starts, so it is never in the second before it.
+	writeAgy(agyAda, "", time.Now(), "gemini-helium-medium", "", "hi")
 	if got := s.version().text("way"); got != soloWay {
 		t.Fatalf("way: %q", got)
 	}
@@ -1101,6 +1108,7 @@ func TestSoloOnAntigravity(t *testing.T) {
 		t.Errorf("review by: %s", got.bytes())
 	}
 	s.must("stage", "1.1.0", "test", "--commit", okCommit)
+	writeAgy(agyAda, "", time.Now(), "gemini-helium-medium", "", "hi")
 	s.must(workedArgs(agyAda, "test-as-user", "--verdict", "PASS "+okCommit)...)
 	s.must("stage", "1.1.0", "ship", "--commit", okCommit)
 }
@@ -1112,9 +1120,9 @@ func TestAgySoloReviewPrefersFullTranscript(t *testing.T) {
 	agyDir := filepath.Join(s.home, ".gemini", "antigravity-cli")
 	os.MkdirAll(agyDir, 0o755)
 	db := filepath.Join(agyDir, "conversation_summaries.db")
-	if out, err := exec.Command("sqlite3", db,
+	if out, err := exec.Command(sqlite3Bin(t), db,
 		`create table conversation_summaries (conversation_id text, parent_conversation_id text, workspace_uris text, last_modified_time datetime);
-		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '["file://`+s.dir+`"]', '2026-12-26 21:00:00');`,
+		 insert into conversation_summaries values ('agy-rev-full', 'agy-parent', '`+agyWorkspaces(s.dir)+`', '2026-12-26 21:00:00');`,
 	).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3: %v (%s)", err, out)
 	}
@@ -1146,7 +1154,7 @@ func TestAgySoloReviewPrefersFullTranscript(t *testing.T) {
 // instead of falling back to an older Jack conversation.
 func TestAgyFindIDMatchesPrependedRole(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	agyDir := filepath.Join(home, ".gemini", "antigravity-cli", "brain")
 
 	oldLogs := filepath.Join(agyDir, "old-jack-id", ".system_generated", "logs")

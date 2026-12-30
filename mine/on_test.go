@@ -241,7 +241,7 @@ func TestOpencodeConfig(t *testing.T) {
 // that is what keeps the Herdr manual and unrelated skills out of its prompt.
 func TestOpencodeIsolationEnv(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	writeFile(t, filepath.Join(home, ".config/opencode/opencode.json"), `{"model":"omlx/test-model","small_model":"omlx/test-model","provider":{"omlx":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://127.0.0.1:8008/v1","apiKey":"k"},"models":{"test-model":{"name":"t"}}}},"mcp":{"pencil":{"command":["x"],"enabled":true}}}`+"\n")
 	env, err := opencodeIsolationEnv()
 	if err != nil {
@@ -279,7 +279,7 @@ func TestOpencodeIsolationEnv(t *testing.T) {
 
 func TestOpencodeConfigDirSyncsSplashAndOverridesGlobal(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	// Seed an outdated cached file carrying only stale omlx provider.
 	cachedPath := filepath.Join(home, ".cache/mine/opencode-config/opencode.json")
 	writeFile(t, cachedPath, `{"model":"omlx/Qwen4-35B-A3B-4bit","provider":{"omlx":{}}}`+"\n")
@@ -353,7 +353,7 @@ func TestOpencodeConfigDirDefaultsSplashProvider(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("HOME", home)
+			setHome(t, home)
 			if tc.global != "" {
 				writeFile(t, filepath.Join(home, ".config/opencode/opencode.json"), tc.global)
 			}
@@ -436,7 +436,7 @@ func TestOpencodeConfigDirIgnoresNullEmptyAndHonorsCustomSplash(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("HOME", home)
+			setHome(t, home)
 			writeFile(t, filepath.Join(home, ".config/opencode/opencode.json"), tc.global)
 			dir, err := opencodeConfigDir()
 			if err != nil {
@@ -523,7 +523,7 @@ func TestJackRoleArgs(t *testing.T) {
 		roleText: role, roleFile: file,
 		claude: panArgs,
 	}
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	ids := map[string]string{claude: "id", agy: "agyid", codexCLI: "cx", grokCLI: "gid"}
 	for _, fresh := range []bool{true, false} {
 		got, err := s.commandArgs(claude, ids, fresh, "")
@@ -691,7 +691,7 @@ func TestMoved(t *testing.T) {
 
 func TestAgyNeverFallsBackToClaude(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	// Even when Gemini quota is 100% used, Antigravity sitters and runner sessions stay on Gemini (never Claude Opus/Sonnet).
 	writeFile(t, filepath.Join(home, ".cache", "mine", "gemini.json"), `{"limits":[{"used":100,"resets":9999999999},{"group":"Claude/GPT","used":10,"resets":9999999999}]}`)
 	if got := modelFor(agy, true); got != gemini {
@@ -715,7 +715,7 @@ func TestAgyNeverFallsBackToClaude(t *testing.T) {
 
 func TestJackAgyDir(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	dir, err := panAgyDir()
 	if err != nil {
 		t.Fatal(err)
@@ -774,7 +774,7 @@ func TestJCK117AgySitterRotateOnContext(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("HOME", home)
+			setHome(t, home)
 
 			// runsOn() reads <home>/.config/herdr-app/mine/on.
 			mineOn := filepath.Join(home, ".config", "herdr-app", "mine", "on")
@@ -858,7 +858,7 @@ func TestJCK117AgySitterRotateOnContext(t *testing.T) {
 }
 
 func TestModeIsOneForEveryProject(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	os.MkdirAll(mineDir(), 0o755)
 	says := func(want string, args ...string) {
 		t.Helper()
@@ -894,7 +894,7 @@ func TestModeIsOneForEveryProject(t *testing.T) {
 
 func TestAgySitterNoHerdrAddDirAndPersistentRole(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	herdrRoot := filepath.Join(home, ".config", "herdr-app")
 	jDir := panDir()
 	if err := os.MkdirAll(jDir, 0o755); err != nil {
@@ -1024,11 +1024,12 @@ func TestAgySitterNoHerdrAddDirAndPersistentRole(t *testing.T) {
 	}
 
 	// 4. Edge cases: invalid/null settings.json and root/empty s.folder never emit malformed rules.
+	sep := string(os.PathSeparator)
 	for _, raw := range []string{"{bad json", `{"permissions":null}`, `{"permissions":{"allow":null}}`} {
 		os.WriteFile(filepath.Join(agyCfgDir, "settings.json"), []byte(raw), 0o600)
 		s := sitter{name: "Root", home: leadHome, folder: string(os.PathSeparator)}
 		got := agySitterSettings(s)
-		if got == "" || strings.Contains(got, "/-worktrees") || strings.Contains(got, "read_file(/)") {
+		if got == "" || strings.Contains(got, sep+"-worktrees") || strings.Contains(got, "read_file("+sep+")") {
 			t.Errorf("raw=%s produced malformed settings: %q", raw, got)
 		}
 	}

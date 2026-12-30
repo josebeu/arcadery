@@ -37,8 +37,12 @@ Thank you for your interest in contributing to **Arcadery**.
    git commit -s -m "type(scope): concise summary"
    ```
 
-   Every commit **MUST** include a `Signed-off-by: Your Name <you@example.com>` trailer per [CLA.md](CLA.md), and your pull request description (or a PR comment) **MUST** include the verbatim CLA confirmation:
+   Every commit **MUST** include a `Signed-off-by: Your Name <you@example.com>` trailer per [CLA.md](CLA.md).
+
+   Everyone but the repository owner and `dependabot[bot]` **MUST** also confirm the CLA on their pull request: tick its box in the pull request description, or write the sentence below on a line of its own there or in a comment (not quoted; after commenting, edit the description so the check runs again).
 
    > `I have read and agree to the Arcadery Contributor License Agreement (CLA.md).`
+
+   To keep your branch current with `main`, rebase with `git rebase --signoff origin/main` instead of GitHub's "Update branch" button (that button creates an unsigned merge commit, which fails DCO).
 
 6. **Open a Pull Request** using the repository PR template (`.github/pull_request_template.md`), filling in RFC 2119 requirements, `GIVEN`/`WHEN`/`THEN` proofs, verification evidence, and rollback steps.

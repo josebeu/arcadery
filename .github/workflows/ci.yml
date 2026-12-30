@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: mine/go.mod
+          cache: false
+
+      - name: Vet Go helper
+        shell: bash
+        run: go vet -C mine .
+
+      - name: Test Go helper
+        shell: bash
+        run: go test -C mine -timeout 20m ./...
+
+      - name: Build native binary
+        shell: bash
+        run: |
+          mkdir -p mine/bin
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            go build -C mine -trimpath -o bin/arcadery.exe .
+            ./mine/bin/arcadery.exe version
+          else
+            go build -C mine -trimpath -o bin/arcadery .
+            ./mine/bin/arcadery version
+          fi
+
+  mods-and-json:
+    name: JS Mods & JSON Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Validate Arcadery ES module syntax and JSON files
+        run: |
+          # shellcheck disable=SC2016 # the ${...} are JavaScript's, not the shell's
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const os = require("node:os");
+            const { execFileSync } = require("node:child_process");
+
+            const jsRoots = ["mods/arcadery", "mods/arcadery-sidebar", "mods/arcadery-dialog"];
+            const jsFiles = [];
+            function walkJS(dir) {
+              for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, ent.name);
+                if (ent.isDirectory()) walkJS(full);
+                else if (ent.isFile() && ent.name.endsWith(".js")) jsFiles.push(full);
+              }
+            }
+            for (const root of jsRoots) walkJS(root);
+            if (jsFiles.length === 0) throw new Error("No JS mod files found");
+
+            const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "arcadery-esm-"));
+            let failed = 0;
+            try {
+              for (const f of jsFiles.sort()) {
+                const mjs = path.join(tmp, f.replace(/[\\/]/g, "__") + ".mjs");
+                fs.copyFileSync(f, mjs);
+                try {
+                  execFileSync(process.execPath, ["--check", mjs], { stdio: "pipe" });
+                } catch (err) {
+                  console.error(`JS syntax error in ${f}:\n${err.stderr?.toString() || err.message}`);
+                  failed++;
+                }
+              }
+            } finally {
+              fs.rmSync(tmp, { recursive: true, force: true });
+            }
+
+            const jsonFiles = [
+              "layouts/arcadery.json",
+              "settings.json",
+              "keys.json",
+              ...fs.readdirSync("themes").filter((n) => n.endsWith(".json")).map((n) => path.join("themes", n)),
+              ...jsRoots.map((r) => path.join(r, "mod.json")),
+            ];
+            for (const f of jsonFiles.sort()) {
+              try {
+                JSON.parse(fs.readFileSync(f, "utf8"));
+              } catch (err) {
+                console.error(`Invalid JSON in ${f}: ${err.message}`);
+                failed++;
+              }
+            }
+            if (failed > 0) process.exit(1);
+            console.log(`Validated ${jsFiles.length} JS mod files and ${jsonFiles.length} JSON files.`);
+          '

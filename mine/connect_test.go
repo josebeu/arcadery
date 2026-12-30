@@ -27,7 +27,7 @@ func TestInstallSkillsNoSymlinksAndDisconnect(t *testing.T) {
 	home := t.TempDir()
 	app := filepath.Join(home, ".config", "herdr-app")
 	mDir := filepath.Join(app, "mine")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HERDR_APP_HOME", app)
 
 	// Claude Code installed with a pre-existing company skill that MUST NOT be overwritten or deleted.

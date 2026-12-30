@@ -22,7 +22,7 @@ docs/
 These conventions are the single source of truth for human docs and for automated link/structure validation (`1.2.0` CI gate):
 
 - **Filenames:** Lowercase kebab-case (`[a-z0-9-]+` plus extension), except `docs/README.md`.
-- **Relative links only:** All internal doc links and embedded media MUST use relative paths resolving to tracked files in this repository. Never commit machine-local paths or depend on external image CDNs.
+- **Relative links only:** All internal doc links and embedded media MUST use relative paths resolving to tracked files in this repository. Never commit machine-local paths or depend on external image CDNs. The one exception is this repository's status badges: GitHub's own workflow badges and `https://img.shields.io/github/…` badges of `josebeu/arcadery`. `arcadery docs-check` refuses any other remote image.
 - **Sanitized visuals:** Every screenshot and animated clip under `docs/media/` MUST be captured against fictional sample fixtures (never a live user workspace, real personal projects, or private paths).
 - **Media footprint:** High-DPI PNG screenshots MUST stay `<= 1 MB`; inline looping animated WebP clips MUST carry valid `RIFF....WEBP` headers and stay `<= 2 MB`.
 - **Clean export:** All text files under `docs/` (`.md` and `.svg`) are included in `arcadery export-clean` and scanned by `arcadery check-clean` for private home paths and secret patterns.
@@ -39,7 +39,7 @@ These conventions are the single source of truth for human docs and for automate
 7. [Asks, Themes & Keyboard Shortcuts](manual/asks-and-themes.md) — Structured agent decision cards, Dark/Cloud 9/Dawn themes, and shortcuts.
 8. [CLI Reference](manual/cli-reference.md) — Complete reference of every user-facing `arcadery` subcommand.
 9. [Troubleshooting](manual/troubleshooting.md) — Mod errors, stuck planning marks, rebuild hook, harness limits, Windows, and safe rollbacks.
-10. [Standards, RFCs & Research Sources](manual/standards-and-sources.md) — Active v1.0.0 standards vs planned v1.2.0 CI gates, plus research and inspiration sources.
+10. [Standards, RFCs & Research Sources](manual/standards-and-sources.md) — What the helper enforces, what each badge and CI job proves, and research sources.
 
 ## Walkthrough Guides
 

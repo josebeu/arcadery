@@ -121,14 +121,19 @@ func workflowRun(args []string) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// A stop takes one path however it comes: a signal, or a stop request beside the run file.
+	stop := func() {
+		cancel()
+		time.Sleep(5 * time.Second) // what it was in the middle of
+		os.Exit(130)
+	}
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, termSignals()...)
 	go func() {
 		<-signals
-		cancel()
-		time.Sleep(5 * time.Second) // what it was in the middle of
-		os.Exit(130)
+		stop()
 	}()
+	go watchStopRequest(folder, words[0], stop)
 	w := &workflow{desk: theDesk{ctx}, folder: folder, version: words[0], out: os.Stdout, stopped: func() bool { return ctx.Err() != nil }}
 	return w.run()
 }
@@ -2968,7 +2973,7 @@ func workflowStop(folder, version string) error {
 	if !r.certain() { // a signal to another program would end that
 		return fmt.Errorf("can't tell whether process %d is still the runner of %s: close its tab instead", r.Pid, version)
 	}
-	if err := terminateProcess(r.Pid); err != nil {
+	if err := stopRunner(r); err != nil {
 		return err
 	}
 	for i := 0; i < 80; i++ {
@@ -2978,7 +2983,61 @@ func workflowStop(folder, version string) error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	os.Remove(r.stopPath()) // nobody took it: it must not wait for a start that may never come
 	return errors.New("the runner didn't stop: close its tab")
+}
+
+// stopSuffix names the stop request beside a run file. Windows has no signal to stop a process
+// with, so Stop writes the request there and the runner acts on it as on a signal.
+const stopSuffix = ".stop"
+
+const stopPollEvery = 250 * time.Millisecond
+
+func (r *run) stopPath() string { return r.path + stopSuffix }
+
+// writeStopRequest holds the process it is for and when that process began: a number used again
+// by another process can't be stopped by a request left over for the first one.
+func writeStopRequest(path string, pid int, began string) error {
+	return replaceFile(path, []byte(fmt.Sprintf("%d\n%s\n", pid, began)), 0o600)
+}
+
+// readStopRequest is the process a request is for, and ok false when there is none to read.
+func readStopRequest(path string) (pid int, began string, ok bool) {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return 0, "", false
+	}
+	head, rest, _ := strings.Cut(strings.TrimSpace(string(text)), "\n")
+	pid, err = strconv.Atoi(strings.TrimSpace(head))
+	if err != nil {
+		return 0, "", false
+	}
+	return pid, strings.TrimSpace(rest), true
+}
+
+// watchStopRequest runs in a runner. A few times a second it looks for a stop request beside its
+// run file, and one that names this process, and when it began, takes the stop a signal takes.
+// Once it has its run file, whatever else is there is a leftover from before this runner: removed.
+func watchStopRequest(folder, version string, stop func()) {
+	var mine *run
+	for {
+		time.Sleep(stopPollEvery)
+		if mine == nil {
+			r := runOf(folder, version)
+			if r == nil || r.Pid != os.Getpid() || r.path == "" {
+				continue
+			}
+			mine = r
+			if pid, began, ok := readStopRequest(mine.stopPath()); ok && (pid != os.Getpid() || began != mine.Began) {
+				os.Remove(mine.stopPath())
+			}
+		}
+		if pid, began, ok := readStopRequest(mine.stopPath()); ok && pid == os.Getpid() && began == mine.Began {
+			os.Remove(mine.stopPath())
+			stop()
+			return
+		}
+	}
 }
 
 // workflowDismiss removes a stopped run file so the Roadmap stops offering Continue

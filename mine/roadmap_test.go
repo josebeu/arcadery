@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -325,7 +326,7 @@ func TestFillTokens(t *testing.T) {
 // The planning mark says a version is being planned: the Roadmap shows it and Plan can't be pressed
 // twice. A refused or no-op call leaves the roadmap as it was, byte for byte.
 func TestPlanningMark(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	run := func(dir string, args ...string) error { return roadmap(append(args, "--folder", dir)) }
 	mark := func(dir string) string {
 		v, err := version(load(t, readFile(t, filepath.Join(dir, "roadmap.json"))), "1.1.0")
@@ -434,7 +435,7 @@ func TestRoadmapShow(t *testing.T) {
 // JCK-063 (f): the per-step harness choice, kept at the top of roadmap.json.
 func TestRoadmapHarness(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	dir := projectWith(t, going)
 	run := func(args ...string) error {
 		return roadmap(append(args, "--folder", dir))
@@ -606,7 +607,7 @@ func TestReadyStandards(t *testing.T) {
 
 func TestRoadmapPlanSend(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "roadmap.json"), plan)
 
@@ -614,11 +615,10 @@ func TestRoadmapPlanSend(t *testing.T) {
 	binDir := t.TempDir()
 	releaseFile := filepath.Join(dir, "release-hc")
 	startedFile := filepath.Join(dir, "hc-started")
-	hcScript := "#!/bin/sh\necho \"$@\" > " + startedFile + "\nwhile [ ! -f " + releaseFile + " ]; do sleep 0.05; done\nexit 0\n"
-	writeFile(t, filepath.Join(binDir, "hc"), hcScript)
-	if err := os.Chmod(filepath.Join(binDir, "hc"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeHCShim(t, binDir, "held-hc",
+		"ARCADERY_HELPER_STARTED="+startedFile,
+		"ARCADERY_HELPER_RELEASE="+releaseFile,
+	)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	// Start worker asynchronously in-process via runPlanSendWorker (matching detached --worker).
@@ -663,11 +663,7 @@ func TestRoadmapPlanSend(t *testing.T) {
 
 	// 2) Failing hc records the error reason and does NOT mark planning.
 	writeFile(t, filepath.Join(dir, "roadmap.json"), plan)
-	failHC := "#!/bin/sh\necho '{\"error\":{\"kind\":\"timeout\",\"message\":\"draft held too long\"}}' >&2\nexit 1\n"
-	writeFile(t, filepath.Join(binDir, "hc"), failHC)
-	if err := os.Chmod(filepath.Join(binDir, "hc"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeHCShim(t, binDir, "instant-fail", `ARCADERY_HELPER_STDERR={"error":{"kind":"timeout","message":"draft held too long"}}`)
 	_ = runPlanSendWorker(dir, "1.1.0", "t1", "/plan-version 1.1.0", "Alpha", time.Now())
 	if readRoadmap(t, dir).objects("versions")[1].text("planning") != "" {
 		t.Error("planning should not be set when hc send failed")
@@ -678,7 +674,7 @@ func TestRoadmapPlanSend(t *testing.T) {
 	}
 
 	// 3) --cancel stops a held worker and removes its state file.
-	sleepCmd := exec.Command("sleep", "60")
+	sleepCmd := helperSleepCmd(t)
 	setDetached(sleepCmd)
 	if err := sleepCmd.Start(); err != nil {
 		t.Fatal(err)
@@ -735,8 +731,11 @@ func TestRoadmapPlanSend(t *testing.T) {
 // an instant-exiting hc MUST NEVER overwrite the fast worker's "sent"/"failed" terminal state.
 func TestRoadmapPlanSendFastWorkerNoRace(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	bin := filepath.Join(t.TempDir(), "arcadery-bin")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build arcadery test binary: %v\n%s", err, out)
 	}
@@ -744,17 +743,19 @@ func TestRoadmapPlanSendFastWorkerNoRace(t *testing.T) {
 	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	for _, tc := range []struct {
-		name     string
-		hcScript string
-		want     string
+		name   string
+		mode   string
+		stderr string
+		want   string
 	}{
-		{"instant-ok", "#!/bin/sh\nexit 0\n", "sent"},
-		{"instant-fail", "#!/bin/sh\necho '{\"error\":{\"kind\":\"not_found\",\"message\":\"gone\"}}' >&2\nexit 1\n", "failed"},
+		{"instant-ok", "instant-ok", "", "sent"},
+		{"instant-fail", "instant-fail", `{"error":{"kind":"not_found","message":"gone"}}`, "failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			writeFile(t, filepath.Join(fakeBin, "hc"), tc.hcScript)
-			if err := os.Chmod(filepath.Join(fakeBin, "hc"), 0o755); err != nil {
-				t.Fatal(err)
+			if tc.stderr != "" {
+				writeHCShim(t, fakeBin, tc.mode, "ARCADERY_HELPER_STDERR="+tc.stderr)
+			} else {
+				writeHCShim(t, fakeBin, tc.mode)
 			}
 			for i := 0; i < 8; i++ {
 				dir := t.TempDir()

@@ -1,30 +1,73 @@
 # Standards, RFCs & Research Sources
 
-Arcadery's workflow gates, visual design, and legal hygiene are grounded in open engineering standards and empirical research — with an explicit boundary between what is **enforced today (v1.0.0)** and what is **planned for v1.2.0 CI & compliance automation**.
+Arcadery's workflow gates, visual design and legal hygiene rest on open standards and research, enforced in the Go helper and in GitHub Actions.
 
-## Standards & RFCs Matched Today (v1.0.0)
+<a id="badges"></a>
 
-| Standard / Specification | Where Arcadery Enforces or Applies It |
+## What the README badges prove
+
+Each badge is the latest result on `main` of the check below; the release badge only shows the latest published version.
+
+| Standard | What we check | Job that proves it | What it does not cover |
+| --- | --- | --- | --- |
+| Semantic Versioning 2.0.0 | Released `CHANGELOG.md` headings and `v*` tags are SemVer versions; headings go from highest to lowest. | `Semantic Versioning` | Whether a change got the right major, minor or patch number. |
+| Keep a Changelog 1.1.0 | The structure of `CHANGELOG.md`: `[Unreleased]`, dated version headings, the six change groups, version links. | `Keep a Changelog` | Whether the entries are complete or well written. |
+| RFC 2119 and 8174 | `arcadery roadmap ready` refuses a spec without uppercase requirement words (the same test covers its Given-When-Then and Definition of Done checks). | `RFC 2119 and 8174` | Whether Arcadery's own documents use the words correctly. |
+| Agent Skills | Frontmatter of the shipped `SKILL.md` files against the specification's fields. | `Agent Skills` | Not a run of the reference validator `skills-ref`, which refuses the two extra Claude Code fields allowed here (`argument-hint`, `disable-model-invocation`). |
+| REUSE 3.3 / SPDX | License and copyright information of the repository's files; no third-party Go modules; bundled fonts marked OFL-1.1. | `REUSE & Dependency Allowlist` | Whether the chosen licenses are legally right. |
+| Developer Certificate of Origin 1.1 | Each commit of a pull request, or of a push to `main`, has a `Signed-off-by` line. | `Developer Certificate of Origin` | Earlier commits, some of which have no sign-off; who actually signed. |
+| Contributor Covenant 2.1 | `CODE_OF_CONDUCT.md` names version 2.1, has its main sections and an address to report to. | `Contributor Covenant` | An exact match with the original text, or that reports are answered. |
+| WCAG 2.1 contrast | In the Dark, Dawn and Cloud 9 themes: text and state colors at 4.5:1 (1.4.3) and the idle mark at 3:1 (1.4.11) on rails, sessions and panels; light themes are held to stricter ratios. | `WCAG contrast` | Borders and controls, the dark theme's ANSI black, harness themes, and every other WCAG criterion. This is not WCAG conformance. |
+| Reproducible build | The Go binary, built twice from the same tree on one Linux runner, is identical. | `Reproducible build` | Builds on different machines, release archives and the SBOM (it carries a timestamp). |
+| CodeQL and govulncheck | CodeQL over Go and JavaScript; known reachable Go vulnerabilities. | `CodeQL (go)`, `CodeQL (javascript-typescript)`, `govulncheck` | Problems the analyzers don't find. |
+| Secrets and private paths | `arcadery check-clean` and a Gitleaks scan. | `check-clean & Gitleaks` | Secrets that match no rule or are allowlisted in `.gitleaks.toml`. |
+| Pinned actions | Workflow actions pinned by commit SHA, `actionlint`, `zizmor --offline`, Dependabot cooldown. | `actionlint, zizmor & SHA-Pinning Audit` | Container images an action pulls by tag. |
+| Linux, macOS, Windows | `go vet`, `go test` and a build on each system. | `Go (ubuntu-latest)`, `Go (macos-latest)`, `Go (windows-latest)` | The app's screens inside Herdr. |
+
+## Also enforced in the Go helper
+
+| Practice | Where |
 | --- | --- |
-| **RFC 2119 & RFC 8174** (Requirement Levels) | `arcadery roadmap ready` (`mine/roadmap.go`) refuses any spec whose `description` lacks uppercase `MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, or `MAY` requirement clauses, or lacks structured multi-line Markdown above 300 characters. |
-| **Given-When-Then (BDD / Gherkin) & Definition of Done** | `arcadery roadmap ready` enforces uppercase `GIVEN`, `WHEN`, and `THEN` acceptance scenarios in every spec's `proof`, plus an explicit `Definition of Done` (or `dod` list). |
-| **SemVer 2.0.0** (+ Opt-in Jira Hierarchy) | Default roadmaps enforce Semantic Versioning order (`patch` fix, `minor` feature, `major` breaking) and require matching `vX.Y.Z` tags before closing (`closable` in `mine/way.go`). Opt-in Jira mode supports Epics, Stories (`KEY-123`), `story/<KEY>` branches, and PR-based closing. |
-| **RFC 3339 (UTC Timestamps)** | Stage history, planning marks, Ask timestamps, and run files serialize and validate timestamps strictly in UTC RFC 3339 (`mine/roadmap.go`, `mine/ask.go`). |
-| **Keep a Changelog** (Human Release Notes) | SemVer releases require a matching human-readable heading in `CHANGELOG.md` before `arcadery roadmap stage <v> retro` closes the version (`mine/way.go`). |
-| **WCAG 2.1 Contrast & Surface Tokens** | UI surfaces follow verified dark and light contrast rules (`themes/umbra.json`, `themes/cloud9.json`, `themes/dawn.json`): no italics, no tracked capitals, no shadows or glow, calm emerald `#20b67e` accent, and verified contrast ratios (`7:1` text/muted, ~`5:1` accents, `3:1` control borders, and `4.5:1` terminal `minimum_contrast` on light themes verified by `TestLightThemesRead`). |
-| **SPDX (`Elastic-2.0`, `Apache-2.0`) & Apache-2.0 §4(b)** | Machine-readable license texts (`LICENSES/Elastic-2.0.txt`, `LICENSES/Apache-2.0.txt`), `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and prominent modification notices on Herdr-adapted sidebar files (`mods/arcadery-sidebar/`) verified automatically by `TestCleanExportAndCheck` (`mine/clean_test.go`). |
-| **Agent Skills Open Format (`SKILL.md`)** | Portable Markdown skills with YAML frontmatter (`name`, `description`, `argument-hint`, `disable-model-invocation`) synced cleanly across Claude Code, Antigravity, Codex, Grok Build, and OpenCode without modifying original user/company skills. |
+| **Given-When-Then and Definition of Done** | `arcadery roadmap ready` wants uppercase `GIVEN`, `WHEN` and `THEN` in every spec's `proof`, and a `Definition of Done` (or `dod` list). It does not parse Gherkin syntax. |
+| **SemVer and opt-in Jira** | A version closes with a matching `vX.Y.Z` tag (`closable` in `mine/way.go`). Jira mode uses Epics, Stories (`KEY-123`), `story/<KEY>` branches and pull requests. |
+| **Changelog heading** | A version closes only when a project that keeps a `CHANGELOG.md` has a heading for it (`mine/way.go`). |
+| **RFC 3339** | Roadmap stage times, planning marks, Ask records and run files are written in UTC. |
 
-## Standards Planned for v1.2.0 (Not Active Yet)
+## Other CI and release checks
 
-Version **1.2.0** (*CI, Security, Compliance & Release Automation*) is planned to add automated GitHub Actions gates using zero external SaaS accounts:
+| Check | Workflow and limits |
+| --- | --- |
+| **Mods and JSON** | `ci.yml`: JavaScript modules and JSON files of the mods, layout, themes and settings parse. |
+| **Legal notices and CLA** | `governance.yml`: required legal files, Apache-2.0 §4(b) headers on the adapted sidebar files, third-party notices, and on pull requests the author's `CLA.md` confirmation, from everyone but the repository owner and `dependabot[bot]`. |
+| **Documentation** | `docs.yml` (`arcadery docs-check`): canonical files, names, relative links and anchors, image sources and sizes. |
+| **OpenSSF Scorecard** | `scorecard.yml`: results go to the repository's code scanning; no score is published. |
+| **Releases** | `release.yml`: Go binaries built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and `-buildid=`, five archives, `SHA256SUMS.txt`, a CycloneDX 1.5 SBOM and GitHub artifact attestations. |
+| **OpenVEX** | `security/openvex.json` is attached to releases. It is a placeholder: it assesses no vulnerability. |
 
-- **REUSE / SPDX CLI** automated license & copyright header linting (`ARC-209`).
-- **DCO (`Signed-off-by`)** commit trailer + repo-local `CLA.md` PR verification (`ARC-214`).
-- **OpenSSF Scorecard** (GitHub-local SARIF, `publish_results: false`), `SECURITY.md`, and SHA-pinned Actions with `zizmor` + `actionlint` (`ARC-210`, `ARC-213`).
-- **CodeQL** (Go + JS), **`govulncheck`**, **Gitleaks**, and **Dependabot** (`ARC-207`, `ARC-208`).
-- **Reproducible Go builds** (`-trimpath`, `-buildid=`, `CGO_ENABLED=0`), **CycloneDX SBOMs**, **OpenVEX** statements (EU Cyber Resilience Act readiness), and native **GitHub Artifact Attestations** (`ARC-211`, `ARC-215`).
-- **Docs structure & link validation CI gate** validating the canonical `1.1.0` `docs/` tree (`ARC-217`).
+### Required Status Checks for `Protect main` Ruleset
+
+Once the workflows have completed their first run on `main`, enable these exact check names under **Settings → Rules → Rulesets → `Protect main` → Require status checks to pass**:
+
+- `Go (ubuntu-latest)`
+- `Go (macos-latest)`
+- `Go (windows-latest)`
+- `JS Mods & JSON Validation`
+- `check-clean & Gitleaks`
+- `CodeQL (go)`
+- `CodeQL (javascript-typescript)`
+- `govulncheck`
+- `REUSE & Dependency Allowlist`
+- `actionlint, zizmor & SHA-Pinning Audit`
+- `Governance, Notices & CLA`
+- `Docs Structure, Links & Media`
+- `Semantic Versioning`
+- `Keep a Changelog`
+- `WCAG contrast`
+- `Reproducible build`
+- `Agent Skills`
+- `Contributor Covenant`
+- `RFC 2119 and 8174`
+- `Developer Certificate of Origin`
 
 ## Research, Engineering Decisions & Inspiration Sources
 

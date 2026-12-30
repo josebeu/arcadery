@@ -62,6 +62,9 @@ func terminateProcess(pid int) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }
 
+// stopRunner asks a runner to stop: its signal handler takes the signal.
+func stopRunner(r *run) error { return terminateProcess(r.Pid) }
+
 func terminateProcessGroup(pid int) {
 	_ = syscall.Kill(-pid, syscall.SIGTERM)
 	_ = syscall.Kill(pid, syscall.SIGTERM)

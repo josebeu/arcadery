@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,20 @@ import (
 )
 
 // JCK-047: tokens read by session instead of by folder.
+
+// setHome makes dir the home folder: Windows reads USERPROFILE, everything else HOME. With only one of them
+// set, a test would read and write the real home folder.
+func setHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+}
+
+// jsonIn is a path as it stands between the quotes of a JSON string: Windows' backslashes escaped.
+func jsonIn(path string) string {
+	quoted, _ := json.Marshal(path)
+	return string(quoted[1 : len(quoted)-1])
+}
 
 func writeFile(t *testing.T, path, text string) {
 	t.Helper()
@@ -23,7 +38,7 @@ func writeFile(t *testing.T, path, text string) {
 }
 
 func claudeUsage(cwd, at, id string, in, cached, out int) string {
-	return `{"type":"assistant","cwd":"` + cwd + `","timestamp":"` + at + `","message":{"id":"` + id + `","usage":{"input_tokens":` +
+	return `{"type":"assistant","cwd":"` + jsonIn(cwd) + `","timestamp":"` + at + `","message":{"id":"` + id + `","usage":{"input_tokens":` +
 		itoa(in) + `,"cache_creation_input_tokens":0,"cache_read_input_tokens":` + itoa(cached) + `,"output_tokens":` + itoa(out) + `}}}` + "\n"
 }
 
@@ -62,7 +77,7 @@ insert into conversation_summaries values('c1', '', '["file:///p"]', '2026-12-14
 insert into conversation_summaries values('c2', 'c1', '[]', '2026-12-14 10:16:00');
 insert into conversation_summaries values('c4', 'c2', '[]', '2026-12-14 10:16:00');
 insert into conversation_summaries values('c3', '', '["file:///p"]', '2026-12-14 10:17:00');`
-	if out, err := exec.Command("sqlite3", db, sql).CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite3Bin(t), db, sql).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3: %v %s", err, out)
 	}
 	line := func(at string, in, cached, out int) string {
@@ -108,7 +123,7 @@ func TestSkillFingerprintFollowsItsFiles(t *testing.T) {
 
 func TestAgyTestPlugin(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	folder := t.TempDir()
 	pluginsPath := filepath.Join(folder, ".agents", "plugins.json")
 
@@ -178,7 +193,7 @@ func TestAgyTestPlugin(t *testing.T) {
 
 func TestReviewCopiesAndDropsHumanizer(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	skills := filepath.Join(home, ".config", "herdr-app", "mine", "skills")
 	writeFile(t, filepath.Join(skills, "adversarial-review", "SKILL.md"), "# Review\n")
 	writeFile(t, filepath.Join(skills, "humanizer", "SKILL.md"), "# Humanizer\n")

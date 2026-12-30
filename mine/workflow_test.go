@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -84,7 +85,7 @@ type killed struct{}
 func newStand(t *testing.T) *stand {
 	t.Helper()
 	home := cleanPath(t.TempDir())
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HC_TERMINAL_ID", "t1")
 	for _, skill := range []string{"build-spec", "adversarial-review", "test-as-user"} {
 		writeFile(t, filepath.Join(home, ".config/herdr-app/mine/skills", skill, "SKILL.md"), "# "+skill+"\n")
@@ -93,8 +94,13 @@ func newStand(t *testing.T) *stand {
 	writeFile(t, filepath.Join(home, ".grok/config.toml"), "[models]\ndefault = \"grok-4.7\"\nallowed_models = [\"grok-4.7\"]\n")
 	// A fake opencode answers `session export` from the stand's own files, as the real one
 	// reads SQLite: OpenCode conversations are taken from it, never from stand files.
-	writeFile(t, filepath.Join(home, "bin", "opencode"), "#!/usr/bin/env python3\nimport os,sys,pathlib\nif len(sys.argv) > 3 and sys.argv[1:3] == ['session', 'export']:\n    p = pathlib.Path(os.environ.get('HOME', '')) / '.opencode-fake' / (sys.argv[3] + '.json')\n    if p.exists():\n        sys.stdout.write(p.read_text())\n        sys.exit(0)\nsys.exit(1)\n")
-	os.Chmod(filepath.Join(home, "bin", "opencode"), 0o755)
+	if runtime.GOOS == "windows" {
+		// Windows can't start a script with a #! line: a .cmd re-runs this test binary as the export helper.
+		writeFile(t, filepath.Join(home, "bin", "opencode.cmd"), "@echo off\r\nset \"ARCADERY_FAKE_OPENCODE=1\"\r\n\""+os.Args[0]+"\" -test.run=^TestFakeOpencodeExport$ -- %*\r\n")
+	} else {
+		writeFile(t, filepath.Join(home, "bin", "opencode"), "#!/usr/bin/env python3\nimport os,sys,pathlib\nif len(sys.argv) > 3 and sys.argv[1:3] == ['session', 'export']:\n    p = pathlib.Path(os.environ.get('HOME', '')) / '.opencode-fake' / (sys.argv[3] + '.json')\n    if p.exists():\n        sys.stdout.write(p.read_text())\n        sys.exit(0)\nsys.exit(1)\n")
+		os.Chmod(filepath.Join(home, "bin", "opencode"), 0o755)
+	}
 	t.Setenv("PATH", filepath.Join(home, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	s := &stand{t: t, home: home, folder: filepath.Join(home, "toy"), clock: time.Now().Truncate(time.Second), terms: map[string]*standTerm{}, screens: map[string]string{}, front: map[string]bool{}, beside: map[string]string{}, chief: true, chiefGlance: glance{live: true, status: "idle"}}
 	// Grok's per-session usage comes from the stand's own turn counts, as `grok usage` keeps them.
@@ -335,14 +341,17 @@ func (s *stand) open(o opening) (string, error) {
 	defer s.call()
 	s.opened = append(s.opened, o)
 	argv := o.Argv
-	harness := filepath.Base(argv[0])
+	harness := harnessOf(argv[0])
 	if harness == "env" { // an OpenCode session starts through env, for its config environment
 		for _, a := range argv[1:] {
 			if !strings.Contains(a, "=") {
-				harness = filepath.Base(a)
+				harness = harnessOf(a)
 				break
 			}
 		}
+	}
+	if !slices.Contains([]string{claude, agy, codexCLI, grokCLI, opencodeCLI}, harness) {
+		s.t.Fatalf("argv[0] %q is not a harness the stand knows (harness %q)", argv[0], harness)
 	}
 	t := &standTerm{name: fmt.Sprintf("t%d", 10+len(s.opened)), harness: harness, folder: o.Folder, argv: strings.Join(append(argv, o.Task), "\n"),
 		glance: glance{live: true, born: int64(len(s.opened))}}
@@ -483,7 +492,7 @@ func (s *stand) deliver(t *standTerm, text string) {
 		if !x.mine {
 			if a.turn++; a.turn == 1 {
 				for step, skill := range map[string]string{"build": "build-spec", "review": "adversarial-review", "test": "test-as-user"} {
-					if strings.Contains(x.text, "skills/"+skill+"/SKILL.md") {
+					if strings.Contains(filepath.ToSlash(x.text), "skills/"+skill+"/SKILL.md") {
 						a.step = step
 					}
 				}
@@ -581,7 +590,7 @@ func (s *stand) tasks(skill string) int {
 	ids := map[string]bool{}
 	for _, t := range s.terms {
 		for _, x := range turnsOf(t.harness, t.id) {
-			if !x.mine && strings.Contains(x.text, "skills/"+skill+"/SKILL.md") {
+			if !x.mine && strings.Contains(filepath.ToSlash(x.text), "skills/"+skill+"/SKILL.md") {
 				ids[t.id] = true
 			}
 		}
@@ -1386,7 +1395,7 @@ func TestChiefOf(t *testing.T) {
 	far := "vps"
 	folder := cleanPath(t.TempDir())
 	json.Unmarshal([]byte(`[{"id":"s1","folder":"/elsewhere","machine":null,"tabs":[{"name":"Orchestrator","terminals":[{"terminal":"t1","app":"claude-code"}]}]},
-		{"id":"s2","folder":"`+folder+`","machine":null,"tabs":[{"name":"Build 1.0.0","terminals":[{"terminal":"t2","app":"claude-code"}]},
+		{"id":"s2","folder":"`+jsonIn(folder)+`","machine":null,"tabs":[{"name":"Build 1.0.0","terminals":[{"terminal":"t2","app":"claude-code"}]},
 		{"name":"Orchestrator","terminals":[{"terminal":"t3","app":"claude-code"}]},{"name":"Alpha","terminals":[{"terminal":"t4","app":null}]}]}]`), &spaces)
 	argv := func(a string) []string {
 		return map[string][]string{"t4": {"/bin/zsh", "mine", "lead", "alpha"}, "t3": {"claude"}}[a]
@@ -1468,7 +1477,7 @@ func TestWorkflowContinuesAfterMainWasMergedIn(t *testing.T) {
 	st := s.version().get("stage").(*object)
 	s.clock, _ = time.Parse(time.RFC3339, st.text("since")) // the command has its own clock
 	s.clock = s.clock.Add(time.Minute)
-	gone := exec.Command("/usr/bin/true") // that runner was a process of its own, and is over
+	gone := helperExitOKCmd(t) // that runner was a process of its own, and is over
 	if err := gone.Run(); err != nil {
 		t.Fatal(err)
 	}
@@ -2210,7 +2219,7 @@ func TestWorkflowDialogBeforeTheTask(t *testing.T) {
 				t.Fatalf("%v\n%s", err, s.out.String())
 			}
 			s.readyToShip("build1 review1")
-			if len(s.typed) != 1 || !strings.Contains(s.typed[0], "skills/build-spec/SKILL.md") {
+			if len(s.typed) != 1 || !strings.Contains(filepath.ToSlash(s.typed[0]), "skills/build-spec/SKILL.md") {
 				t.Errorf("the task was typed %d times", len(s.typed))
 			}
 			want := 3
@@ -2243,7 +2252,7 @@ func (s *stand) worktrees() []string {
 	var out []string
 	for _, line := range strings.Split(s.git(s.folder, "worktree", "list", "--porcelain"), "\n") {
 		if path, ok := strings.CutPrefix(line, "worktree "); ok {
-			out = append(out, path)
+			out = append(out, filepath.FromSlash(path)) // git prints forward slashes, Windows paths have backslashes
 		}
 	}
 	sort.Strings(out)
@@ -2678,7 +2687,7 @@ func TestWorkflowDoesNotLoopOnABuilderThatStops(t *testing.T) {
 // JCK-067: a runner that has handed its version over is not a runner that carries it.
 func TestOnlyARunnerAtWorkIsBusy(t *testing.T) {
 	newStand(t)
-	other := exec.Command("sleep", "60")
+	other := helperSleepCmd(t)
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -2699,7 +2708,7 @@ func TestOnlyARunnerAtWorkIsBusy(t *testing.T) {
 // another runner at once.
 func TestWorkflowStopsClosingWhenAnotherRunnerBegins(t *testing.T) {
 	s := newStand(t)
-	other := exec.Command("sleep", "60")
+	other := helperSleepCmd(t)
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -2828,6 +2837,9 @@ func TestWorkflowTypesNothingWhileItCannotSeeThatThereIsNoDialog(t *testing.T) {
 func TestWorkflowKeepsAnEditedSkipWorktreeFileWithAnUnusualName(t *testing.T) {
 	for _, name := range []string{"café.txt", `say "hi".txt`, "a\tb.txt", `back\slash.txt`} {
 		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.ContainsAny(name, "\"\t") {
+				t.Skip("Windows file names can't contain a double quote or a tab")
+			}
 			s := newStand(t)
 			writeFile(t, filepath.Join(s.folder, name), "first\n")
 			s.git(s.folder, "add", "--", name)
@@ -2966,10 +2978,11 @@ func TestWorkflowHearGrokSQLiteVerdict(t *testing.T) {
 			raw []byte
 		}{"kv:2", []byte(`{"role":"user","content":"(Barrage, ref r112)\nBuild"}`)},
 	)
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
+	sqlite := sqlite3Bin(t)
+	if out, err := exec.Command(sqlite, db, "PRAGMA journal_mode=WAL;").CombinedOutput(); err != nil {
 		t.Fatalf("wal pragma: %v %s", err, out)
 	}
-	reader := exec.Command("/usr/bin/sqlite3", db)
+	reader := exec.Command(sqlite, db)
 	readerIn, err := reader.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -2993,7 +3006,7 @@ func TestWorkflowHearGrokSQLiteVerdict(t *testing.T) {
 		t.Fatal(err)
 	}
 	verdictHex := strings.ToUpper(hex.EncodeToString([]byte(`{"role":"assistant","content":"BUILT ` + head + `"}`)))
-	if out, err := exec.Command("/usr/bin/sqlite3", db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:3', X'"+verdictHex+"');").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sqlite, db, "INSERT INTO cursorDiskKV (key, value) VALUES ('kv:3', X'"+verdictHex+"');").CombinedOutput(); err != nil {
 		t.Fatalf("wal insert: %v %s", err, out)
 	}
 	if st, err := os.Stat(db + "-wal"); err != nil || st.Size() == 0 {
@@ -3057,7 +3070,7 @@ func TestPreflight(t *testing.T) {
 		t.Errorf("preflight(opencode) with down Splash = %v, want error mentioning Splash", err)
 	}
 	checkOpenCodeServer = origOC
-	if os.Geteuid() != 0 {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 { // Windows: chmod 0 doesn't stop reads, so there is no unreadable folder to make
 		unreadableCodex := filepath.Join(t.TempDir(), ".codex")
 		if err := os.MkdirAll(unreadableCodex, 0o755); err != nil {
 			t.Fatal(err)
@@ -3077,7 +3090,7 @@ func TestPreflight(t *testing.T) {
 	if err := preflight(grokCLI, missing); err == nil {
 		t.Error("preflight with missing home should fail")
 	}
-	if os.Geteuid() != 0 {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 { // Windows: chmod 0 doesn't stop reads, so there is no unreadable folder to make
 		unreadable := filepath.Join(t.TempDir(), ".grok")
 		if err := os.MkdirAll(unreadable, 0o755); err != nil {
 			t.Fatal(err)
@@ -3381,7 +3394,7 @@ func TestStandingIncludesActiveSessionHarnessModelRound(t *testing.T) {
 
 func TestWorkflowDismissRefusesAliveAndRemovesStopped(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	folder := filepath.Join(t.TempDir(), "proj")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
@@ -4341,7 +4354,7 @@ func TestJCK116HardTokenCapEndsRunAndNotifies(t *testing.T) {
 
 func TestJCK089RepoRootAndFreeTree(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	jack := cleanPath(panDir())
 	wantRoot := cleanPath(filepath.Join(home, ".config", "herdr-app"))
 
@@ -4365,7 +4378,7 @@ func TestJCK089RepoRootAndFreeTree(t *testing.T) {
 func TestJCK089PrepareAcceptsJackRejectsOtherNested(t *testing.T) {
 	s := newStand(t)
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 
 	root := filepath.Join(home, ".config", "herdr-app")
@@ -4447,7 +4460,7 @@ func TestJCK089BriefsPassFolderFlag(t *testing.T) {
 
 func TestJCK089JackOrchestratorReturnsPanAndSpace(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	jack := cleanPath(panDir())
 	spaces := []appSpace{
 		{ID: "sp-arcadery", Folder: jack},
@@ -5061,7 +5074,7 @@ func (a *part) raw(text string) {
 
 func TestUnreadConversations(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	paths := map[string]string{
 		claude:   ".claude/projects/x/ID.jsonl",
 		agy:      ".gemini/antigravity-cli/brain/ID/.system_generated/logs/transcript.jsonl",
@@ -5490,4 +5503,34 @@ func TestWorkflowJiraStoryBranchName(t *testing.T) {
 	if r := runOf(s.folder, "PAY-101"); r == nil || r.Branch != "story/PAY-101" {
 		t.Fatalf("expected branch story/PAY-101, got %+v", r)
 	}
+}
+
+// TestFakeOpencodeExport is the stand's `opencode session export` on Windows, where the python script
+// can't run: the .cmd shim re-runs this test binary with ARCADERY_FAKE_OPENCODE=1 and these arguments.
+func TestFakeOpencodeExport(t *testing.T) {
+	if os.Getenv("ARCADERY_FAKE_OPENCODE") != "1" {
+		t.Skip("only as the stand's opencode shim, re-run from its .cmd")
+	}
+	args := os.Args
+	for i, a := range args {
+		if a == "--" {
+			args = args[i+1:]
+			break
+		}
+	}
+	if len(args) == 3 && args[0] == "session" && args[1] == "export" {
+		home, _ := os.UserHomeDir()
+		if raw, err := os.ReadFile(filepath.Join(home, ".opencode-fake", args[2]+".json")); err == nil {
+			os.Stdout.Write(raw)
+			os.Exit(0)
+		}
+	}
+	os.Exit(1)
+}
+
+// harnessOf is the harness a program path is for: the base name without its extension, so a Windows
+// shim such as opencode.cmd, which exec.LookPath returns, is opencode.
+func harnessOf(program string) string {
+	name := filepath.Base(program)
+	return strings.TrimSuffix(name, filepath.Ext(name))
 }

@@ -28,7 +28,7 @@ func TestCountingDoesNotHoldTheRoadmap(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("HOME", home)
+			setHome(t, home)
 			dir := projectWith(t, c.text)
 			path := filepath.Join(dir, "roadmap.json")
 			// A conversation that takes as long to read as the test likes.

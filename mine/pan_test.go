@@ -35,7 +35,7 @@ func TestPanKeepsOneSession(t *testing.T) {
 // The desktop app's mods are listed in the settings every Claude Code reads (sessions in a terminal
 // showed them on 21 Dec).
 func TestSittersLoadNoDesktopMods(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	want := []string{`{"env":{"CLAUDE_CODE_PLUGIN_DIRS":""}}`}
 	pArgs, err := panArgs("x", true)
 	if err != nil {
@@ -62,7 +62,7 @@ func TestCleanEnv(t *testing.T) {
 }
 
 func TestPanRestartNeedsARunner(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	if err := panRestart(nil); err == nil {
 		t.Fatal("restart with no runner file should say Pan isn't running")
 	}
@@ -70,7 +70,7 @@ func TestPanRestartNeedsARunner(t *testing.T) {
 
 func TestPanDotfileMigration(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	base := filepath.Join(home, ".config", "herdr-app", "mine")
 	legacy := filepath.Join(base, "jack") // migration-allow
 	pan := filepath.Join(base, "pan")
@@ -144,6 +144,7 @@ func TestNoLegacyJackReferences(t *testing.T) {
 			continue
 		}
 		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue

@@ -24,7 +24,7 @@ func sha256File(t *testing.T, path string) string {
 func setupStepTestEnv(t *testing.T) (appHome, projA, projB string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("HERDR_APP_HOME", "")
 	appHome = filepath.Join(home, ".config", "herdr-app")
 	projA = filepath.Join(t.TempDir(), "proj-a")

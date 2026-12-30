@@ -189,8 +189,8 @@ func agyOutside(r agyRow, cli bool, now time.Time) (Outside, bool) {
 	o := Outside{ID: r.ID, App: "Antigravity", Agent: "antigravity", Title: short(r.Title), State: state(said, at, now), Updated: at.UnixMilli()}
 	var uris []string
 	if json.Unmarshal([]byte(r.Folders), &uris) == nil && len(uris) > 0 {
-		if u, err := url.Parse(uris[0]); err == nil {
-			o.Folder = folderIfThere(u.Path)
+		if p, ok := fileURIPath(uris[0]); ok {
+			o.Folder = folderIfThere(p)
 		}
 	}
 	if cli {

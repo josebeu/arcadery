@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,15 +34,15 @@ func TestStepTokensFromAllAgents(t *testing.T) {
 	claudeSub := filepath.Join(claudeDir, "s1", "subagents")
 	os.MkdirAll(claudeSub, 0o755)
 	os.WriteFile(filepath.Join(claudeDir, "s1.jsonl"), []byte(
-		`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-12T21:55:00Z","message":{"id":"m0","usage":{"input_tokens":999,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":999}}}`+"\n"+
-			`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-12T22:05:00Z","message":{"id":"m1","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":500,"output_tokens":20}}}`+"\n"+
-			`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-12T22:05:01Z","message":{"id":"m1","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":500,"output_tokens":50}}}`+"\n",
+		`{"type":"assistant","cwd":"`+jsonIn(proj)+`","timestamp":"2026-12-12T21:55:00Z","message":{"id":"m0","usage":{"input_tokens":999,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":999}}}`+"\n"+
+			`{"type":"assistant","cwd":"`+jsonIn(proj)+`","timestamp":"2026-12-12T22:05:00Z","message":{"id":"m1","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":500,"output_tokens":20}}}`+"\n"+
+			`{"type":"assistant","cwd":"`+jsonIn(proj)+`","timestamp":"2026-12-12T22:05:01Z","message":{"id":"m1","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":500,"output_tokens":50}}}`+"\n",
 	), 0o644)
 	os.WriteFile(filepath.Join(claudeSub, "a1.jsonl"), []byte(
-		`{"type":"assistant","cwd":"`+wt+`/sub","timestamp":"2026-12-12T22:10:00Z","message":{"id":"m2","usage":{"input_tokens":30,"cache_creation_input_tokens":0,"cache_read_input_tokens":200,"output_tokens":40}}}`+"\n",
+		`{"type":"assistant","cwd":"`+jsonIn(wt)+`/sub","timestamp":"2026-12-12T22:10:00Z","message":{"id":"m2","usage":{"input_tokens":30,"cache_creation_input_tokens":0,"cache_read_input_tokens":200,"output_tokens":40}}}`+"\n",
 	), 0o644)
 	os.WriteFile(filepath.Join(claudeDir, "other.jsonl"), []byte(
-		`{"type":"assistant","cwd":"`+other+`","timestamp":"2026-12-12T22:10:00Z","message":{"id":"m3","usage":{"input_tokens":9999,"cache_creation_input_tokens":0,"cache_read_input_tokens":9999,"output_tokens":9999}}}`+"\n",
+		`{"type":"assistant","cwd":"`+jsonIn(other)+`","timestamp":"2026-12-12T22:10:00Z","message":{"id":"m3","usage":{"input_tokens":9999,"cache_creation_input_tokens":0,"cache_read_input_tokens":9999,"output_tokens":9999}}}`+"\n",
 	), 0o644)
 	// Claude expected: input = (10+100) + 30 = 140, cached = 500 + 200 = 700, output = 50 + 40 = 90.
 
@@ -51,10 +53,10 @@ func TestStepTokensFromAllAgents(t *testing.T) {
 	os.MkdirAll(filepath.Join(agyDir, "brain", "c3", ".system_generated", "logs"), 0o755)
 	db := filepath.Join(agyDir, "conversation_summaries.db")
 	sql := `create table conversation_summaries(conversation_id text, parent_conversation_id text, workspace_uris text, last_modified_time text);
-insert into conversation_summaries values('c1', '', '["file://` + proj + `"]', '2026-12-12 22:15:00');
+insert into conversation_summaries values('c1', '', '` + agyWorkspaces(proj) + `', '2026-12-12 22:15:00');
 insert into conversation_summaries values('c2', 'c1', '[]', '2026-12-12 22:16:00');
-insert into conversation_summaries values('c3', '', '["file://` + other + `"]', '2026-12-12 22:17:00');`
-	if out, err := exec.Command("sqlite3", db, sql).CombinedOutput(); err != nil {
+insert into conversation_summaries values('c3', '', '` + agyWorkspaces(other) + `', '2026-12-12 22:17:00');`
+	if out, err := exec.Command(sqlite3Bin(t), db, sql).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 setup: %v %s", err, out)
 	}
 	os.WriteFile(filepath.Join(agyDir, "brain", "c1", ".system_generated", "logs", "transcript.jsonl"), []byte(
@@ -73,7 +75,7 @@ insert into conversation_summaries values('c3', '', '["file://` + other + `"]', 
 	codexDir := filepath.Join(home, ".codex", "sessions", "2026", "12", "12")
 	os.MkdirAll(codexDir, 0o755)
 	os.WriteFile(filepath.Join(codexDir, "rollout-1.jsonl"), []byte(
-		`{"timestamp":"2026-12-12T21:50:00Z","type":"session_meta","payload":{"cwd":"`+wt+`"}}`+"\n"+
+		`{"timestamp":"2026-12-12T21:50:00Z","type":"session_meta","payload":{"cwd":"`+jsonIn(wt)+`"}}`+"\n"+
 			`{"timestamp":"2026-12-12T21:55:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":100}}}}`+"\n"+
 			`{"timestamp":"2026-12-12T22:20:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1500,"cached_input_tokens":1200,"output_tokens":170}}}}`+"\n"+
 			`{"timestamp":"2026-12-12T22:20:01Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1500,"cached_input_tokens":1200,"output_tokens":170}}}}`+"\n",
@@ -95,7 +97,7 @@ insert into conversation_summaries values('c3', '', '["file://` + other + `"]', 
 // spend there belongs to their own project and not to Arcadery's.
 func TestArcaderyDoesNotCountItsLeads(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	app := filepath.Join(home, ".config", "herdr-app")
 	pan := filepath.Join(app, "mine", "pan")
 	ada := filepath.Join(app, "mine", "leads", "ada")
@@ -106,7 +108,7 @@ func TestArcaderyDoesNotCountItsLeads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	os.WriteFile(filepath.Join(ada, "lead.json"), []byte(`{"folder":"`+alpha+`"}`), 0o644)
+	os.WriteFile(filepath.Join(ada, "lead.json"), []byte(`{"folder":"`+jsonIn(alpha)+`"}`), 0o644)
 	os.WriteFile(filepath.Join(pan, "CLAUDE.md"), []byte("# Pan\n"), 0o644)
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
@@ -126,7 +128,7 @@ func TestArcaderyDoesNotCountItsLeads(t *testing.T) {
 		output string
 	}{"pan": {pan, "1"}, "ada": {ada, "20"}, "worktree": {filepath.Join(wt, "mine", "pan"), "300"}} {
 		os.WriteFile(filepath.Join(logs, name+".jsonl"), []byte(
-			`{"type":"assistant","cwd":"`+s.cwd+`","timestamp":"2026-12-12T22:10:00Z","message":{"id":"`+name+`","usage":{"output_tokens":`+s.output+`}}}`+"\n",
+			`{"type":"assistant","cwd":"`+jsonIn(s.cwd)+`","timestamp":"2026-12-12T22:10:00Z","message":{"id":"`+name+`","usage":{"output_tokens":`+s.output+`}}}`+"\n",
 		), 0o644)
 	}
 	from := time.Date(2026, 12, 12, 22, 0, 0, 0, time.UTC)
@@ -143,7 +145,7 @@ func TestArcaderyDoesNotCountItsLeads(t *testing.T) {
 
 func TestArcaderyProjectRootsBothDirections(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	app := filepath.Join(home, ".config", "herdr-app")
 	pan := filepath.Join(app, "mine", "pan")
 	ada := filepath.Join(app, "mine", "leads", "ada")
@@ -156,8 +158,8 @@ func TestArcaderyProjectRootsBothDirections(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	os.WriteFile(filepath.Join(ada, "lead.json"), []byte(`{"folder":"`+alpha+`"}`), 0o644)
-	os.WriteFile(filepath.Join(ben, "lead.json"), []byte(`{"folder":"`+beta+`"}`), 0o644)
+	os.WriteFile(filepath.Join(ada, "lead.json"), []byte(`{"folder":"`+jsonIn(alpha)+`"}`), 0o644)
+	os.WriteFile(filepath.Join(ben, "lead.json"), []byte(`{"folder":"`+jsonIn(beta)+`"}`), 0o644)
 	os.WriteFile(filepath.Join(pan, "CLAUDE.md"), []byte("# Pan\n"), 0o644)
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
@@ -186,7 +188,7 @@ func TestArcaderyProjectRootsBothDirections(t *testing.T) {
 	}
 	for name, s := range sessions {
 		os.WriteFile(filepath.Join(logs, name+".jsonl"), []byte(
-			`{"type":"assistant","cwd":"`+s.cwd+`","timestamp":"2026-12-12T22:10:00Z","message":{"id":"`+name+`","usage":{"output_tokens":`+s.output+`}}}`+"\n",
+			`{"type":"assistant","cwd":"`+jsonIn(s.cwd)+`","timestamp":"2026-12-12T22:10:00Z","message":{"id":"`+name+`","usage":{"output_tokens":`+s.output+`}}}`+"\n",
 		), 0o644)
 	}
 	from := time.Date(2026, 12, 12, 22, 0, 0, 0, time.UTC)
@@ -272,7 +274,7 @@ func TestOpencodeSessionTokens(t *testing.T) {
 
 func TestCodexSessionTokensAndFiles(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	id := "019a0000-0000-7000-8000-000000000121"
 	dir := filepath.Join(home, ".codex", "sessions", "2026", "12", "21")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -303,5 +305,68 @@ func TestCodexSessionTokensAndFiles(t *testing.T) {
 	w := &workflow{}
 	if w.lastWrite(&session{Harness: codexCLI, ID: id}).IsZero() {
 		t.Error("lastWrite(codex) returned zero")
+	}
+}
+
+// agyWorkspaces is a conversation's workspace_uris as Antigravity keeps them: a JSON list of folder
+// URIs, file:///path on Unix and file:///C:/path on Windows, quoted for the SQL that stores it.
+func agyWorkspaces(folders ...string) string {
+	uris := make([]string, 0, len(folders))
+	for _, f := range folders {
+		u := url.URL{Scheme: "file", Path: filepath.ToSlash(f)}
+		if !strings.HasPrefix(u.Path, "/") {
+			u.Path = "/" + u.Path
+		}
+		uris = append(uris, u.String())
+	}
+	b, _ := json.Marshal(uris)
+	return string(b)
+}
+
+// A file URI names a folder as the system writes paths. The Windows forms are read on any system.
+func TestFileURIPathOnEachSystem(t *testing.T) {
+	for _, c := range []struct {
+		goos, raw, want string
+		ok              bool
+	}{
+		{"windows", "file:///C:/Work/app", "C:\\Work\\app", true},
+		{"windows", "file:///c:/Work/app", "C:\\Work\\app", true},
+		{"windows", "file:///c%3A/x", "C:\\x", true},
+		{"windows", "file:///C%3a/My%20Docs", "C:\\My Docs", true},
+		{"windows", "file:///C:/", "C:\\", true},
+		{"windows", "file:///C:", "C:\\", true},
+		{"windows", "file://localhost/D:/x", "D:\\x", true},
+		{"windows", "file://C:/x", "", false},
+		{"windows", "file://server/share/x", "", false},
+		{"windows", "file://C:\\x", "", false},
+		{"windows", "https:///C:/x", "", false},
+		{"unix", "file:///tmp/x", "/tmp/x", true},
+		{"unix", "file:///", "/", true},
+		{"unix", "file:///C:/x", "/C:/x", true},
+		{"unix", "file:///c%3A/x", "/c:/x", true},
+		{"unix", "file://localhost/tmp/x", "/tmp/x", true},
+		{"unix", "file://C:/x", "", false},
+	} {
+		got, ok := fileURIPathOS(c.raw, c.goos)
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s %q: got %q %v, want %q %v", c.goos, c.raw, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+// A drive letter in another case is the same folder on Windows, and only there.
+func TestUnderAnyFoldsWindowsDriveCase(t *testing.T) {
+	roots := []string{"C:\\Work\\app"}
+	if !underAnyFold("c:\\work\\app\\sub", roots, true, "\\") {
+		t.Error("on Windows a drive letter in lower case should still be under the folder")
+	}
+	if underAnyFold("c:\\Work\\app\\sub", roots, false, "\\") {
+		t.Error("without folding, a drive in another case should not match")
+	}
+	if underAnyFold("C:\\Work\\app2", roots, true, "\\") {
+		t.Error("a sibling folder that shares a name's start must not match")
+	}
+	if !underAnyFold("/tmp/a/b", []string{"/tmp/a"}, false, "/") || underAnyFold("/tmp/ab", []string{"/tmp/a"}, false, "/") {
+		t.Error("Unix paths match whole folder names only")
 	}
 }
