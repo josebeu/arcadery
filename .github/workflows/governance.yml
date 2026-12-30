@@ -100,12 +100,38 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import re
           import subprocess
           import sys
 
           repo = os.environ["REPO"]
           pr_num = os.environ["PR_NUMBER"]
           cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
+
+          def lines(text):
+              """The lines a reader sees as the writer's own: no HTML comment, code block or quote."""
+              text = (text or "").replace("\r\n", "\n")
+              text = re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.S)
+              fence, quoted = "", False
+              for line in text.split("\n"):
+                  mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+                  if fence:
+                      if mark and mark[1].startswith(fence):
+                          fence = ""
+                      continue
+                  if mark:
+                      fence, quoted = mark[1], False
+                      continue
+                  # A line right after a quoted one continues the quote.
+                  quoted = bool(line.lstrip().startswith(">") or (quoted and line.strip()))
+                  if not quoted:
+                      yield line.rstrip()
+
+          def ticked(line):
+              return bool(re.fullmatch(r" {0,3}[-*+] \[[xX]\] +" + re.escape(cla_phrase), line))
+
+          def plain(line):
+              return bool(re.fullmatch(r" {0,3}(`?)" + re.escape(cla_phrase) + r"\1", line))
 
           def gh_json(endpoint, paginate=False):
               cmd = ["gh", "api", endpoint]
@@ -125,19 +151,20 @@ jobs:
 
           pr = gh_json(f"repos/{repo}/pulls/{pr_num}")
           author = (pr.get("user") or {}).get("login", "")
+          # The logins GitHub itself reports, never anything the author can type.
+          owner = ((((pr.get("base") or {}).get("repo") or {}).get("owner")) or {}).get("login", "")
+          if author and author == owner:
+              print(f"CLA confirmation skipped: PR #{pr_num} is by @{author}, the owner of {repo}, who the agreement is made with.")
+              sys.exit(0)
           body = pr.get("body") or ""
           comments = gh_json(f"repos/{repo}/issues/{pr_num}/comments", paginate=True)
 
           errors = []
-          cla_ok = cla_phrase in body
-          if not cla_ok:
-              for cm in comments:
-                  if (cm.get("user") or {}).get("login", "") == author and cla_phrase in (cm.get("body") or ""):
-                      cla_ok = True
-                      break
+          said = [body] + [cm.get("body") for cm in comments if (cm.get("user") or {}).get("login", "") == author]
+          cla_ok = any(ticked(line) or plain(line) for text in said for line in lines(text))
           if not cla_ok:
               errors.append(
-                  f"PR #{pr_num} (author @{author}): missing verbatim CLA confirmation in PR body or author comment: {cla_phrase}"
+                  f"PR #{pr_num} (author @{author}): missing CLA confirmation. Tick its box in the PR description, or write this sentence on a line of its own there or in a comment: {cla_phrase}"
               )
 
           if errors:

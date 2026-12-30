@@ -37,7 +37,9 @@ Thank you for your interest in contributing to **Arcadery**.
    git commit -s -m "type(scope): concise summary"
    ```
 
-   Every commit **MUST** include a `Signed-off-by: Your Name <you@example.com>` trailer per [CLA.md](CLA.md), and your pull request description (or a PR comment) **MUST** include the verbatim CLA confirmation:
+   Every commit **MUST** include a `Signed-off-by: Your Name <you@example.com>` trailer per [CLA.md](CLA.md).
+
+   Everyone but the repository owner **MUST** also confirm the CLA on their pull request: tick its box in the pull request description, or write the sentence below on a line of its own there or in a comment (not quoted).
 
    > `I have read and agree to the Arcadery Contributor License Agreement (CLA.md).`
 
