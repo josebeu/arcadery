@@ -381,6 +381,7 @@ func TestCLAConfirmation(t *testing.T) {
 		"ticked, after fake backtick fence":  {body: "```foo`bar\n<!--\n```\n- [x] " + phrase, comments: nil, ok: false},
 		"ticked, after non-closing fence":    {body: "```\n<!--\n``` not a closing fence\n- [x] " + phrase + "\n-->", comments: nil, ok: false},
 		"ticked, inside multiline backticks": {body: "`<!--\n- [x] " + phrase + "\n`", comments: nil, ok: false},
+		"ticked, longer run doesn't close":   {body: "`\na ``` b `` c\n- [x] " + phrase + "\n`", comments: nil, ok: false},
 		"ticked, after tilde non-close":      {body: "~~~\n<!--\n~~~ extra\n- [x] " + phrase + "\n-->", comments: nil, ok: false},
 		"ticked, inside code":                {body: "```\n- [x] " + phrase + "\n```", comments: nil, ok: false},
 		"ticked, quoted":                     {body: "> - [x] " + phrase, comments: nil, ok: false},

@@ -109,6 +109,21 @@ jobs:
           pr_num = os.environ["PR_NUMBER"]
           cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
 
+          def find_run(s, ticks, start=0):
+              n, want = len(s), len(ticks)
+              i = start
+              while i < n:
+                  if s[i] == "`":
+                      j = i
+                      while j < n and s[j] == "`":
+                          j += 1
+                      if j - i == want:
+                          return i
+                      i = j
+                  else:
+                      i += 1
+              return -1
+
           def lines(text):
               """The lines a reader sees as the writer's own: no HTML comment, code block/span or quote."""
               text = (text or "").replace("\r\n", "\n")
@@ -146,7 +161,7 @@ jobs:
                           while j < n and line[j] == "`":
                               j += 1
                           ticks = line[i:j]
-                          end = line.find(ticks, j)
+                          end = find_run(line, ticks, j)
                           if end < 0:
                               out.append(ticks)
                               i = j
@@ -157,13 +172,12 @@ jobs:
                       out.append(line[i])
                       i += 1
                   cleaned = "".join(out)
-                  # Strip multi-line inline code span openings by rejecting lines that only exist inside one:
                   kept.append(cleaned)
               quoted = False
               in_span = ""
               for line in kept:
                   if in_span:
-                      end = line.find(in_span)
+                      end = find_run(line, in_span)
                       if end >= 0:
                           line = line[end + len(in_span):]
                           in_span = ""
@@ -178,7 +192,7 @@ jobs:
                           while j < n and line[j] == "`":
                               j += 1
                           ticks = line[i:j]
-                          end = line.find(ticks, j)
+                          end = find_run(line, ticks, j)
                           if end < 0:
                               unclosed = ticks
                               break
