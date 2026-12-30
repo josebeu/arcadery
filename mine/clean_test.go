@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 func TestCleanExportAndCheck(t *testing.T) {
@@ -185,6 +187,142 @@ func TestCleanExportAndCheck(t *testing.T) {
 	// exportClean refuses tracked symlinks.
 	if err := exportClean(dest, filepath.Join(t.TempDir(), "arc-link-out")); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Errorf("exportClean on repo with symlink = %v, want symlink error", err)
+	}
+
+	// Regression checks for round-5 adversarial break-test findings:
+	// case variants, staged-only leaks, gitlinks, conflict-shadowed symlinks,
+	// escaped/space/no-slash home paths, NUL prefix, UTF-16LE, node_modules,
+	// global core.excludesFile, and symlinked parent directories.
+	adv := filepath.Join(t.TempDir(), "arc-adv")
+	if err := exportClean(repo, adv); err != nil {
+		t.Fatalf("exportClean adv: %v", err)
+	}
+	stageAdv := func(rel string, data []byte) {
+		t.Helper()
+		full := filepath.Join(adv, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", adv, "add", "-f", rel).CombinedOutput(); err != nil {
+			t.Fatalf("git add %s: %v %s", rel, err, out)
+		}
+	}
+	// Case variants of personal/Herdr paths (use update-index so casing stays exact on macOS APFS too).
+	stageAdv("mine/Leads/eri/MEMORY.md", []byte("x\n"))
+	panHashCmd := exec.Command("git", "-C", adv, "hash-object", "-w", "--stdin")
+	panHashCmd.Stdin = strings.NewReader("x\n")
+	panBlobOut, err := panHashCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git hash-object: %v %s", err, panBlobOut)
+	}
+	if out, err := exec.Command("git", "-C", adv, "update-index", "--add", "--cacheinfo", "100644,"+strings.TrimSpace(string(panBlobOut))+",mine/Pan/HANDOFF.md").CombinedOutput(); err != nil {
+		t.Fatalf("git update-index mine/Pan/HANDOFF.md: %v %s", err, out)
+	}
+	stageAdv("AGENTS.Local.md", []byte("x\n"))
+	stageAdv("Frame/welcome/main.js", []byte("x\n"))
+	// Force-tracked node_modules.
+	stageAdv("mods/arcadery/node_modules/evil/leak.txt", []byte("/Users/jdoe/secret\n"))
+	// Escaped Windows path, no-trailing-slash paths, space in username, case variants.
+	stageAdv("mine/adv-paths.json", []byte(`{"a":"C:\\Users\\jdoe\\secret","b":"/Users/jdoe","c":"/home/jdoe","d":"C:\\Users\\John Doe\\f.txt","e":"/users/jdoe/x","f":"/HOME/jdoe/x"}`+"\n"))
+	// Extra secret prefixes.
+	stageAdv("mine/adv-secrets.txt", []byte("OPENAI=sk-proj-1234567890abcdefghijklmnop123456\nAWS=ASIA1234567890ABCDEF\n"))
+	// NUL byte before secret.
+	stageAdv("docs/nul-leak.md", []byte("\x00/Users/jdoe/secret\n"))
+	// UTF-16LE encoded leak.
+	u16 := utf16.Encode([]rune("/Users/jdoe/secret\n"))
+	u16Bytes := make([]byte, 2+len(u16)*2)
+	u16Bytes[0], u16Bytes[1] = 0xff, 0xfe
+	for i, v := range u16 {
+		binary.LittleEndian.PutUint16(u16Bytes[2+i*2:], v)
+	}
+	stageAdv("mine/utf16-leak.txt", u16Bytes)
+	// Staged leak whose working-tree file is clean (and another deleted).
+	stageAdv("docs/staged-clean-wt.md", []byte("path=/Users/jdoe/staged\n"))
+	if err := os.WriteFile(filepath.Join(adv, "docs/staged-clean-wt.md"), []byte("clean\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stageAdv("docs/staged-deleted-wt.md", []byte("path=/Users/jdoe/deleted\n"))
+	if err := os.Remove(filepath.Join(adv, "docs/staged-deleted-wt.md")); err != nil {
+		t.Fatal(err)
+	}
+	// Gitlink (160000).
+	if out, err := exec.Command("git", "-C", adv, "update-index", "--add", "--cacheinfo", "160000,0123456789abcdef0123456789abcdef01234567,mine/submod").CombinedOutput(); err != nil {
+		t.Fatalf("git update-index gitlink: %v %s", err, out)
+	}
+	// Conflict-shadowed symlink (stage 2 mode 120000, stage 3 mode 100644).
+	symHashCmd := exec.Command("git", "-C", adv, "hash-object", "-w", "--stdin")
+	symHashCmd.Stdin = strings.NewReader("target")
+	symBlobOut, err := symHashCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git hash-object: %v %s", err, symBlobOut)
+	}
+	symBlob := strings.TrimSpace(string(symBlobOut))
+	idxInfo := "120000 " + symBlob + " 2\tmine/conflicted\n100644 " + symBlob + " 3\tmine/conflicted\n"
+	upd := exec.Command("git", "-C", adv, "update-index", "--index-info")
+	upd.Stdin = strings.NewReader(idxInfo)
+	if out, err := upd.CombinedOutput(); err != nil {
+		t.Fatalf("git update-index conflict: %v %s", err, out)
+	}
+
+	advIssues, err := checkClean(adv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	advJoined := strings.Join(advIssues, "\n")
+	for _, want := range []string{
+		"mine/Leads/eri/MEMORY.md",
+		"mine/Pan/HANDOFF.md",
+		"AGENTS.Local.md",
+		"Frame/welcome/main.js",
+		"mods/arcadery/node_modules/evil/leak.txt",
+		"mine/adv-paths.json:1: private Windows home path",
+		"mine/adv-paths.json:1: private Unix home path",
+		"sk-(?:proj|svcacct|admin)-",
+		"A[SK]IA[0-9A-Z]{16}",
+		"docs/nul-leak.md:1:",
+		"mine/utf16-leak.txt:1:",
+		"docs/staged-clean-wt.md:1:",
+		"docs/staged-deleted-wt.md:1:",
+		"mine/submod:1: tracked gitlink",
+		"mine/conflicted:1: tracked symlink",
+	} {
+		if !strings.Contains(advJoined, want) {
+			t.Errorf("checkClean adv output missing %q:\n%s", want, advJoined)
+		}
+	}
+	// Global core.excludesFile ignoring .gitleaks.toml must not drop it from clean export.
+	exclDir := t.TempDir()
+	exclFile := filepath.Join(exclDir, "excludes")
+	if err := os.WriteFile(exclFile, []byte(".gitleaks.toml\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exclOut := filepath.Join(t.TempDir(), "arc-excl")
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.excludesFile")
+	t.Setenv("GIT_CONFIG_VALUE_0", exclFile)
+	if err := exportClean(repo, exclOut); err != nil {
+		t.Fatalf("exportClean with excludesFile: %v", err)
+	}
+	lsGL, err := exec.Command("git", "-C", exclOut, "ls-files", ".gitleaks.toml").Output()
+	if err != nil || strings.TrimSpace(string(lsGL)) != ".gitleaks.toml" {
+		t.Fatalf("expected .gitleaks.toml tracked despite excludesFile, got %q err=%v", strings.TrimSpace(string(lsGL)), err)
+	}
+	// Symlinked parent directory is rejected by exportClean (when symlinks are permitted).
+	symRepo := filepath.Join(t.TempDir(), "arc-symdir")
+	if err := exportClean(repo, symRepo); err != nil {
+		t.Fatalf("exportClean symRepo: %v", err)
+	}
+	outside := t.TempDir()
+	if err := os.Rename(filepath.Join(symRepo, "mine", "pan", "harnesses"), filepath.Join(outside, "harnesses")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "harnesses"), filepath.Join(symRepo, "mine", "pan", "harnesses")); err == nil {
+		if err := exportClean(symRepo, filepath.Join(t.TempDir(), "arc-symdir-out")); err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Errorf("exportClean with symlinked parent dir = %v, want symlink error", err)
+		}
 	}
 
 	// Removing REUSE.toml or LICENSES/OFL-1.1.txt makes checkClean fail.

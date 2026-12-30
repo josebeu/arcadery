@@ -53,3 +53,4 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 - [ ] Documentation (`docs/`, `README.md`, `CHANGELOG.md`) updated where user-visible behavior changed.
 - [ ] All commits carry a DCO trailer (`git commit -s` -> `Signed-off-by: Name <email>`) and comply with [CLA.md](https://github.com/josebeu/arcadery/blob/main/CLA.md) and [LICENSE](https://github.com/josebeu/arcadery/blob/main/LICENSE).
 - [ ] I have read and agree to the Arcadery Contributor License Agreement (CLA.md).
+<!-- If you confirm in a comment instead of ticking this box, edit the PR description afterwards so the CLA check runs again. -->

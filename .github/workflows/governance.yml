@@ -109,10 +109,46 @@ jobs:
           pr_num = os.environ["PR_NUMBER"]
           cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
 
+          def strip_comments(text):
+              """Remove HTML comments outside code spans and fenced code blocks."""
+              out, i, n = [], 0, len(text)
+              while i < n:
+                  if text.startswith("<!--", i):
+                      end = text.find("-->", i + 4)
+                      i = n if end < 0 else end + 3
+                      continue
+                  if (i == 0 or text[i - 1] == "\n"):
+                      fence_m = re.match(r" {0,3}(`{3,}|~{3,})", text[i:])
+                      if fence_m:
+                          mark = fence_m[1]
+                          close_m = re.search(
+                              r"(?m)^ {0,3}" + re.escape(mark[0]) + "{" + str(len(mark)) + r",}\s*$",
+                              text[i + len(fence_m[0]):],
+                          )
+                          end = i + len(fence_m[0]) + close_m.end() if close_m else n
+                          out.append(text[i:end])
+                          i = end
+                          continue
+                  if text[i] == "`":
+                      j = i
+                      while j < n and text[j] == "`":
+                          j += 1
+                      ticks = text[i:j]
+                      end = text.find(ticks, j)
+                      if end < 0:
+                          out.append(ticks)
+                          i = j
+                      else:
+                          out.append(text[i:end + len(ticks)])
+                          i = end + len(ticks)
+                      continue
+                  out.append(text[i])
+                  i += 1
+              return "".join(out)
+
           def lines(text):
               """The lines a reader sees as the writer's own: no HTML comment, code block or quote."""
-              text = (text or "").replace("\r\n", "\n")
-              text = re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.S)
+              text = strip_comments((text or "").replace("\r\n", "\n"))
               fence, quoted = "", False
               for line in text.split("\n"):
                   mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
@@ -151,11 +187,15 @@ jobs:
               return data
 
           pr = gh_json(f"repos/{repo}/pulls/{pr_num}")
-          author = (pr.get("user") or {}).get("login", "")
+          user = pr.get("user") or {}
+          author = user.get("login", "")
           # The logins GitHub itself reports, never anything the author can type.
           owner = ((((pr.get("base") or {}).get("repo") or {}).get("owner")) or {}).get("login", "")
           if author and author == owner:
               print(f"CLA confirmation skipped: PR #{pr_num} is by @{author}, the owner of {repo}, who the agreement is made with.")
+              sys.exit(0)
+          if author == "dependabot[bot]" and user.get("type") == "Bot":
+              print(f"CLA confirmation skipped: PR #{pr_num} is by Dependabot (automated dependency update).")
               sys.exit(0)
           body = pr.get("body") or ""
           comments = gh_json(f"repos/{repo}/issues/{pr_num}/comments", paginate=True)
@@ -165,7 +205,7 @@ jobs:
           cla_ok = any(ticked(line) or plain(line) for text in said for line in lines(text))
           if not cla_ok:
               errors.append(
-                  f"PR #{pr_num} (author @{author}): missing CLA confirmation. Tick its box in the PR description, or write this sentence on a line of its own there or in a comment: {cla_phrase}"
+                  f"PR #{pr_num} (author @{author}): missing CLA confirmation. Tick its box in the PR description, or write this sentence on a line of its own there or in a comment (after commenting, edit the description so this check runs again): {cla_phrase}"
               )
 
           if errors:

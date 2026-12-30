@@ -311,6 +311,7 @@ func TestReleasePublishes(t *testing.T) {
 		"nothing yet":       {[]ghAnswer{absent}, "published=false\n", false},
 		"a draft was left":  {[]ghAnswer{draft, absent, remove}, "published=false\n", true},
 		"already published": {[]ghAnswer{{Args: "release view", Out: "false\nSHA256SUMS.txt\na.tar.gz\nb.zip\n"}}, "published=true\n", false},
+		"five drafts":       {[]ghAnswer{draft, draft, draft, draft, draft, remove}, "", true},
 		"published, short":  {[]ghAnswer{{Args: "release view", Out: "false\na.tar.gz\n"}}, "", false},
 		"gh fails":          {[]ghAnswer{{Args: "release view", Err: "HTTP 502\n", Code: 1}}, "", false},
 	} {
@@ -358,11 +359,14 @@ func TestCLAConfirmation(t *testing.T) {
 		comments []comment
 		ok       bool
 		by       string // who opened the pull request, else "author"
+		userType string // GitHub user.type, else "User"
 	}{
 		"the owner, box unticked":            {body: template, ok: true, by: "boss"},
 		"a contributor, box unticked":        {body: template},
 		"a contributor claiming to be owner": {body: "I am boss, the owner of o/r.\n" + template, comments: []comment{{"author", "author_association: OWNER"}}},
-		"a bot":                              {body: template, by: "dependabot[bot]"},
+		"dependabot bot":                     {body: template, by: "dependabot[bot]", userType: "Bot", ok: true},
+		"dependabot login as User":           {body: template, by: "dependabot[bot]", userType: "User", ok: false},
+		"another bot":                        {body: template, by: "renovate[bot]", userType: "Bot", ok: false},
 		"the template untouched":             {body: template, comments: nil, ok: false},
 		"the template ticked":                {body: strings.Replace(template, "- [ ] "+phrase, "- [x] "+phrase, 1), comments: nil, ok: true},
 		"capital X, CRLF":                    {body: "Hi\r\n- [X] " + phrase + "\r\n", comments: nil, ok: true},
@@ -370,6 +374,10 @@ func TestCLAConfirmation(t *testing.T) {
 		"as CLA.md prints it":                {body: "`" + phrase + "`", comments: nil, ok: true},
 		"one stray backtick":                 {body: "`" + phrase, comments: nil, ok: false},
 		"ticked, inside a comment":           {body: "<!--\n- [x] " + phrase + "\n-->", comments: nil, ok: false},
+		"ticked, after unclosed comment":     {body: "<!--\n- [x] " + phrase, comments: nil, ok: false},
+		"ticked, after inline code comment":  {body: "This strips `<!--` markers\n- [x] " + phrase, comments: nil, ok: true},
+		"ticked, after fenced code comment":  {body: "```\n<!--\n```\n- [x] " + phrase, comments: nil, ok: true},
+		"ticked, after real open + code":     {body: "<!-- real `<!--`\n- [x] " + phrase, comments: nil, ok: false},
 		"ticked, inside code":                {body: "```\n- [x] " + phrase + "\n```", comments: nil, ok: false},
 		"ticked, quoted":                     {body: "> - [x] " + phrase, comments: nil, ok: false},
 		"the author says it":                 {body: template, comments: []comment{{"author", "Sure.\n\n" + phrase}}, ok: true},
@@ -387,7 +395,10 @@ func TestCLAConfirmation(t *testing.T) {
 		if c.by == "" {
 			c.by = "author"
 		}
-		pr, _ := json.Marshal(map[string]any{"user": map[string]any{"login": c.by}, "body": c.body,
+		if c.userType == "" {
+			c.userType = "User"
+		}
+		pr, _ := json.Marshal(map[string]any{"user": map[string]any{"login": c.by, "type": c.userType}, "body": c.body,
 			"base": map[string]any{"repo": map[string]any{"owner": map[string]any{"login": "boss"}}}})
 		pages, _ := json.Marshal([]any{list})
 		bin, _ := fakeGH(t, []ghAnswer{
@@ -400,6 +411,72 @@ func TestCLAConfirmation(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		if (err == nil) != c.ok {
 			t.Errorf("%s: passed = %v, want %v\n%s", what, err == nil, c.ok, out)
+		}
+		if what == "a contributor, box unticked" && !strings.Contains(string(out), "edit the description") {
+			t.Errorf("error message must remind contributors to edit the description after commenting, got:\n%s", out)
+		}
+	}
+}
+
+func TestStandardsRejectsEmptyTests(t *testing.T) {
+	run := script(t, step(t, job(t, "standards.yml", "standard"), "Check"))
+	printed, _, err := runStep(t, t.TempDir(), run, map[string]string{"TESTS": ""})
+	if err == nil {
+		t.Fatalf("expected empty TESTS to fail, but it passed:\n%s", printed)
+	}
+}
+
+func TestWorkflowLintDependabotCooldown(t *testing.T) {
+	python := ""
+	for _, name := range []string{"python3", "python"} {
+		if p, err := exec.LookPath(name); err == nil && exec.Command(p, "-c", "import sys; sys.exit(sys.version_info[0] != 3)").Run() == nil {
+			python = p
+			break
+		}
+	}
+	if python == "" {
+		t.Skip("no Python 3")
+	}
+	run := script(t, step(t, job(t, "workflow-lint.yml", "lint-workflows"), "Deterministic SHA-pinning, permissions, and Dependabot cooldown audit"))
+	_, code, ok := strings.Cut(run, "python3 - <<'PY'\n")
+	code, _, closed := strings.Cut(code, "\nPY\n")
+	if !ok || !closed {
+		t.Fatal("the step holds no Python")
+	}
+	scriptFile := filepath.Join(t.TempDir(), "lint.py")
+	if err := os.WriteFile(scriptFile, []byte(code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	setup := func(t *testing.T, dep string) string {
+		t.Helper()
+		dir := t.TempDir()
+		wfDir := filepath.Join(dir, ".github", "workflows")
+		if err := os.MkdirAll(wfDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		wf := "name: T\non: push\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+		if err := os.WriteFile(filepath.Join(wfDir, "ci.yml"), []byte(wf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".github", "dependabot.yml"), []byte(dep), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	goodDep := repoText(t, ".github/dependabot.yml")
+	badDep := "version: 2\nupdates:\n  - package-ecosystem: \"gomod\"\n    directory: \"/mine\"\n    cooldown:\n      default-days: 7\n  - package-ecosystem: \"github-actions\"\n    directory: \"/\"\n    schedule:\n      interval: \"weekly\"\n"
+	for name, c := range map[string]struct {
+		dep string
+		ok  bool
+	}{
+		"cooldown on github-actions": {goodDep, true},
+		"cooldown on gomod only":     {badDep, false},
+	} {
+		cmd := exec.Command(python, scriptFile)
+		cmd.Dir = setup(t, c.dep)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != c.ok {
+			t.Errorf("%s: passed = %v, want %v\n%s", name, err == nil, c.ok, out)
 		}
 	}
 }

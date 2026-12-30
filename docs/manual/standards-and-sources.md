@@ -38,7 +38,7 @@ Each badge is the latest result on `main` of the check below; the release badge 
 | Check | Workflow and limits |
 | --- | --- |
 | **Mods and JSON** | `ci.yml`: JavaScript modules and JSON files of the mods, layout, themes and settings parse. |
-| **Legal notices and CLA** | `governance.yml`: required legal files, Apache-2.0 §4(b) headers on the adapted sidebar files, third-party notices, and on pull requests the author's `CLA.md` confirmation, from everyone but the repository owner. |
+| **Legal notices and CLA** | `governance.yml`: required legal files, Apache-2.0 §4(b) headers on the adapted sidebar files, third-party notices, and on pull requests the author's `CLA.md` confirmation, from everyone but the repository owner and `dependabot[bot]`. |
 | **Documentation** | `docs.yml` (`arcadery docs-check`): canonical files, names, relative links and anchors, image sources and sizes. |
 | **OpenSSF Scorecard** | `scorecard.yml`: results go to the repository's code scanning; no score is published. |
 | **Releases** | `release.yml`: Go binaries built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and `-buildid=`, five archives, `SHA256SUMS.txt`, a CycloneDX 1.5 SBOM and GitHub artifact attestations. |

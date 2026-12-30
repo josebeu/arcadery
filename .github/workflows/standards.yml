@@ -65,6 +65,10 @@ jobs:
             || format('{0}..{1}', github.event.before, github.sha) }}
         run: |
           read -ra tests <<<"$TESTS"
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::no tests listed for this standard"
+            exit 1
+          fi
           pattern="^($(IFS='|'; echo "${tests[*]}"))\$"
           status=0
           out="$(go test -C mine -count=1 -v -run "$pattern" . 2>&1)" || status=$?

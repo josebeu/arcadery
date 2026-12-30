@@ -230,4 +230,55 @@ func TestDocsCheckFixtures(t *testing.T) {
 			t.Fatalf("expected missing canonical SVG reported, got:\n%s", joined)
 		}
 	})
+
+	t.Run("linked, quoted, srcset, reference, encoded, CSS and SVG image checks", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			md   string
+			fail bool
+		}{
+			"linked external image":            {"[![a](https://evil.com/x.png)](https://example.com)\n", true},
+			"linked image with broken link":    {"[![a](docs/media/shot.png)](docs/missing.md)\n", true},
+			"linked shields badge broken link": {"[![a](https://img.shields.io/github/v/release/josebeu/arcadery)](docs/missing.md)\n", true},
+			"single-quoted img src":            {"<img src='https://evil.com/x.png'>\n", true},
+			"unquoted img src":                 {"<img src=https://evil.com/x.png>\n", true},
+			"protocol-relative img src":        {"<img src=\"//evil.com/x.png\">\n", true},
+			"data image url":                   {"![a](data:image/png;base64,AAAA)\n", true},
+			"srcset external image":            {"<picture><source srcset=\"docs/media/shot.png 1x, https://evil.com/x.png 2x\"><img src=\"docs/media/shot.png\"></picture>\n", true},
+			"srcset comma in external url":     {"<img srcset=\"https://evil.com/a,b.png 1x\">\n", true},
+			"reference image full":             {"![a][img]\n\n[img]: https://evil.com/x.png\n", true},
+			"reference image collapsed":        {"![img][]\n\n[img]: https://evil.com/x.png\n", true},
+			"reference image shortcut":         {"![img]\n\n[img]: https://evil.com/x.png\n", true},
+			"reference linked image broken":    {"[![a][img]][lnk]\n\n[img]: docs/media/shot.png\n[lnk]: docs/missing.md\n", true},
+			"entity-encoded scheme md":         {"![a](&#x68;ttps://evil.com/x.png)\n", true},
+			"entity-encoded scheme html":       {"<img src=\"&#104;ttps://evil.com/x.png\">\n", true},
+			"tab in html img scheme":           {"<img src=\"ht\ttps://evil.com/x.png\">\n", true},
+			"css style url":                    {"<div style=\"background:url(https://evil.com/x.png)\"></div>\n", true},
+			"css style image-set":              {"<div style=\"background:image-set('https://evil.com/x.png' 1x)\"></div>\n", true},
+			"svg image href":                   {"<svg><image href=\"https://evil.com/x.png\"/></svg>\n", true},
+			"svg image xlink href":             {"<svg><image xlink:href=\"https://evil.com/x.png\"/></svg>\n", true},
+			"table linked external image":      {"| a | b |\n|---|---|\n| [![x](https://evil.com/x.png)](docs/README.md) | ok |\n", true},
+			"wrong case relative image":        {"![a](docs/media/SHOT.png)\n", true},
+			"fenced code ignored":              {"```md\n![a](https://evil.com/x.png)\n```\n", false},
+			"inline code ignored":              {"`![a](https://evil.com/x.png)`\n", false},
+			"escaped markdown image ignored":   {"\\![a](https://evil.com/x.png)\n", false},
+			"double backslash markdown image":  {"\\\\![a](https://evil.com/x.png)\n", true},
+			"unused external link def allowed": {"[x]: https://evil.com/x.png\n", false},
+			"unused broken relative link def":  {"[x]: docs/missing.md\n", true},
+			"link inside image alt checked":    {"![a [b](docs/missing.md)](docs/media/shot.png)\n", true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				dir := makeValidDocsFixture(t)
+				if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Arcadery\n\n"+c.md), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				issues, err := checkDocs(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (len(issues) > 0) != c.fail {
+					t.Fatalf("fail = %v, want %v; issues:\n%s", len(issues) > 0, c.fail, strings.Join(issues, "\n"))
+				}
+			})
+		}
+	})
 }

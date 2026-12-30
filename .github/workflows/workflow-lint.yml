@@ -93,7 +93,16 @@ jobs:
               errors.append(".github/dependabot.yml: missing")
           else:
               dep = dep_path.read_text(encoding="utf-8")
-              if "github-actions" not in dep or "cooldown:" not in dep or "default-days:" not in dep:
+              blocks = re.split(r"(?m)^(?=\s*-\s*package-ecosystem\s*:)", dep)
+              gh_blocks = [
+                  b for b in blocks
+                  if re.search(r'package-ecosystem\s*:\s*["\']?github-actions["\']?(?:\s|$)', b)
+              ]
+              has_cooldown = any(
+                  re.search(r"(?m)^\s*cooldown\s*:", b) and re.search(r"(?m)^\s*default-days\s*:", b)
+                  for b in gh_blocks
+              )
+              if not has_cooldown:
                   errors.append(".github/dependabot.yml: missing github-actions cooldown configuration")
 
           if errors:
