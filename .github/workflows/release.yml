@@ -166,9 +166,9 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
         run: |
           tmp="$(mktemp -d)"
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -a -C mine -trimpath -buildvcs=false \
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -C mine -a -trimpath -buildvcs=false \
             -ldflags="-s -w -buildid= -X main.buildVersion=${TAG}" -o "$tmp/a/arcadery" .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -a -C mine -trimpath -buildvcs=false \
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -C mine -a -trimpath -buildvcs=false \
             -ldflags="-s -w -buildid= -X main.buildVersion=${TAG}" -o "$tmp/b/arcadery" .
           sum_a="$(sha256sum "$tmp/a/arcadery" | awk '{print $1}')"
           sum_b="$(sha256sum "$tmp/b/arcadery" | awk '{print $1}')"

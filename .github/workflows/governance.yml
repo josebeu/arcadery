@@ -109,55 +109,84 @@ jobs:
           pr_num = os.environ["PR_NUMBER"]
           cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
 
-          def strip_comments(text):
-              """Remove HTML comments outside code spans and fenced code blocks."""
-              out, i, n = [], 0, len(text)
-              while i < n:
-                  if text.startswith("<!--", i):
-                      end = text.find("-->", i + 4)
-                      i = n if end < 0 else end + 3
-                      continue
-                  if (i == 0 or text[i - 1] == "\n"):
-                      fence_m = re.match(r" {0,3}(`{3,}|~{3,})", text[i:])
-                      if fence_m:
-                          mark = fence_m[1]
-                          close_m = re.search(
-                              r"(?m)^ {0,3}" + re.escape(mark[0]) + "{" + str(len(mark)) + r",}\s*$",
-                              text[i + len(fence_m[0]):],
-                          )
-                          end = i + len(fence_m[0]) + close_m.end() if close_m else n
-                          out.append(text[i:end])
-                          i = end
-                          continue
-                  if text[i] == "`":
-                      j = i
-                      while j < n and text[j] == "`":
-                          j += 1
-                      ticks = text[i:j]
-                      end = text.find(ticks, j)
-                      if end < 0:
-                          out.append(ticks)
-                          i = j
-                      else:
-                          out.append(text[i:end + len(ticks)])
-                          i = end + len(ticks)
-                      continue
-                  out.append(text[i])
-                  i += 1
-              return "".join(out)
-
           def lines(text):
-              """The lines a reader sees as the writer's own: no HTML comment, code block or quote."""
-              text = strip_comments((text or "").replace("\r\n", "\n"))
-              fence, quoted = "", False
-              for line in text.split("\n"):
-                  mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+              """The lines a reader sees as the writer's own: no HTML comment, code block/span or quote."""
+              text = (text or "").replace("\r\n", "\n")
+              raw_lines = text.split("\n")
+              kept = []
+              fence = ""
+              in_comment = False
+              for line in raw_lines:
+                  if in_comment:
+                      end = line.find("-->")
+                      if end < 0:
+                          continue
+                      line = line[end + 3:]
+                      in_comment = False
                   if fence:
-                      if mark and mark[1].startswith(fence):
+                      if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*", line):
                           fence = ""
                       continue
-                  if mark:
-                      fence, quoted = mark[1], False
+                  open_m = re.match(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$", line)
+                  if open_m:
+                      fence = open_m[1] or open_m[2]
+                      continue
+                  # Drop HTML comments outside single-line inline code spans; leave intact spans (like `phrase`) for plain().
+                  out, i, n = [], 0, len(line)
+                  while i < n:
+                      if line.startswith("<!--", i):
+                          end = line.find("-->", i + 4)
+                          if end < 0:
+                              in_comment = True
+                              break
+                          i = end + 3
+                          continue
+                      if line[i] == "`":
+                          j = i
+                          while j < n and line[j] == "`":
+                              j += 1
+                          ticks = line[i:j]
+                          end = line.find(ticks, j)
+                          if end < 0:
+                              out.append(ticks)
+                              i = j
+                          else:
+                              out.append(line[i:end + len(ticks)])
+                              i = end + len(ticks)
+                          continue
+                      out.append(line[i])
+                      i += 1
+                  cleaned = "".join(out)
+                  # Strip multi-line inline code span openings by rejecting lines that only exist inside one:
+                  kept.append(cleaned)
+              quoted = False
+              in_span = ""
+              for line in kept:
+                  if in_span:
+                      end = line.find(in_span)
+                      if end >= 0:
+                          line = line[end + len(in_span):]
+                          in_span = ""
+                      else:
+                          continue
+                  # Track unclosed inline backtick runs that open a multi-line code span.
+                  i, n = 0, len(line)
+                  unclosed = ""
+                  while i < n:
+                      if line[i] == "`":
+                          j = i
+                          while j < n and line[j] == "`":
+                              j += 1
+                          ticks = line[i:j]
+                          end = line.find(ticks, j)
+                          if end < 0:
+                              unclosed = ticks
+                              break
+                          i = end + len(ticks)
+                      else:
+                          i += 1
+                  if unclosed:
+                      in_span = unclosed
                       continue
                   # A line right after a quoted one continues the quote.
                   quoted = bool(line.lstrip().startswith(">") or (quoted and line.strip()))

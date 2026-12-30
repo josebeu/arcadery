@@ -378,6 +378,10 @@ func TestCLAConfirmation(t *testing.T) {
 		"ticked, after inline code comment":  {body: "This strips `<!--` markers\n- [x] " + phrase, comments: nil, ok: true},
 		"ticked, after fenced code comment":  {body: "```\n<!--\n```\n- [x] " + phrase, comments: nil, ok: true},
 		"ticked, after real open + code":     {body: "<!-- real `<!--`\n- [x] " + phrase, comments: nil, ok: false},
+		"ticked, after fake backtick fence":  {body: "```foo`bar\n<!--\n```\n- [x] " + phrase, comments: nil, ok: false},
+		"ticked, after non-closing fence":    {body: "```\n<!--\n``` not a closing fence\n- [x] " + phrase + "\n-->", comments: nil, ok: false},
+		"ticked, inside multiline backticks": {body: "`<!--\n- [x] " + phrase + "\n`", comments: nil, ok: false},
+		"ticked, after tilde non-close":      {body: "~~~\n<!--\n~~~ extra\n- [x] " + phrase + "\n-->", comments: nil, ok: false},
 		"ticked, inside code":                {body: "```\n- [x] " + phrase + "\n```", comments: nil, ok: false},
 		"ticked, quoted":                     {body: "> - [x] " + phrase, comments: nil, ok: false},
 		"the author says it":                 {body: template, comments: []comment{{"author", "Sure.\n\n" + phrase}}, ok: true},
@@ -423,6 +427,16 @@ func TestStandardsRejectsEmptyTests(t *testing.T) {
 	printed, _, err := runStep(t, t.TempDir(), run, map[string]string{"TESTS": ""})
 	if err == nil {
 		t.Fatalf("expected empty TESTS to fail, but it passed:\n%s", printed)
+	}
+}
+
+func TestReleaseGoBuildFlagsHaveCFirst(t *testing.T) {
+	repro := script(t, step(t, job(t, "release.yml", "build"), "Verify bit-for-bit reproducibility on runner target"))
+	if strings.Contains(repro, "go build -a -C ") {
+		t.Fatalf("go build requires -C to be the first flag:\n%s", repro)
+	}
+	if !strings.Contains(repro, "go build -C mine -a ") {
+		t.Fatalf("expected reproducibility step to run go build -C mine -a:\n%s", repro)
 	}
 }
 
