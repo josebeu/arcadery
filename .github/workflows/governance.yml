@@ -3,6 +3,7 @@ name: Governance & CLA
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, edited] # edited: ticking the CLA box runs the check again
   push:
     branches: [main]
   workflow_dispatch:
