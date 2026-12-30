@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -784,6 +785,112 @@ func TestRoadmapPlanSendFastWorkerNoRace(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPlanSendStatusPreservesTransientReadErrorAndPrunesCorrupt(t *testing.T) {
+	setHome(t, t.TempDir())
+	now := time.Now()
+	valid := planSendState{
+		Folder:     "/proj",
+		Version:    "1.2.0",
+		Kind:       "plan",
+		Terminal:   "t1",
+		Command:    "/plan-version 1.2.0",
+		Status:     "sent",
+		StartedAt:  now.Add(-5 * time.Second).UnixMilli(),
+		FinishedAt: now.UnixMilli(),
+	}
+	if err := writePlanSendState(valid); err != nil {
+		t.Fatal(err)
+	}
+	validPath := planSendFileFor("/proj", "1.2.0", "plan")
+
+	// Transient read error MUST NOT delete the valid state file.
+	transientErr := errors.New("simulated sharing violation")
+	entries, err := planSendStatusWithReader("", now, func(p string) (planSendState, error) {
+		if p == validPath {
+			return planSendState{}, transientErr
+		}
+		return readPlanSendFile(p)
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected 0 entries during transient error, got %+v", entries)
+	}
+	if _, err := os.Stat(validPath); err != nil {
+		t.Fatalf("valid state file was deleted on transient read error: %v", err)
+	}
+
+	// Corrupt JSON read cleanly MUST be pruned.
+	corruptPath := filepath.Join(planSendDir(), "corrupt-test.json")
+	if err := os.WriteFile(corruptPath, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := planSendStatus("", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(corruptPath); !os.IsNotExist(err) {
+		t.Fatalf("expected corrupt state file pruned, stat err=%v", err)
+	}
+	// Valid file is still intact and visible on the next read.
+	entries, err = planSendStatus("", now)
+	if err != nil || len(entries) != 1 || entries[0].Status != "sent" {
+		t.Fatalf("expected valid sent entry after recovery, got entries=%+v err=%v", entries, err)
+	}
+}
+
+func TestPlanSendKindsIsolateStateAndGateStage(t *testing.T) {
+	home := t.TempDir()
+	setHome(t, home)
+	fakeBin := t.TempDir()
+	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	writeHCShim(t, fakeBin, "instant-ok")
+
+	// Distinct state files for plan, start, and recover on the same (folder, version).
+	pf := planSendFileFor("/proj", "1.2.1", "plan")
+	sf := planSendFileFor("/proj", "1.2.1", "start")
+	rf := planSendFileFor("/proj", "1.2.1", "recover")
+	if pf == sf || pf == rf || sf == rf {
+		t.Fatalf("expected distinct state files per kind: plan=%s start=%s recover=%s", pf, sf, rf)
+	}
+
+	// --kind start must succeed when stage == nil and MUST NOT write the planning mark.
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "roadmap.json"), plan)
+	if err := runPlanSendWorkerFor(dir, "1.1.0", "start", "t1", "/solo 1.1.0", "Ada", "", time.Now()); err != nil {
+		t.Fatalf("start worker failed: %v", err)
+	}
+	_, r, err := readRoadmapAt(filepath.Join(dir, "roadmap.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := version(r, "1.1.0")
+	if v.get("planning") != nil {
+		t.Fatalf("expected --kind start NOT to write planning mark, got %v", v.get("planning"))
+	}
+	// --kind recover must be refused when stage == nil.
+	if err := startPlanSendFor(dir, "1.1.0", "recover", "t1", "Continue 1.1.0", "Ada", time.Now()); err == nil || !strings.Contains(err.Error(), "has not begun") {
+		t.Fatalf("expected recover before stage refused with 'has not begun', got %v", err)
+	}
+	// Once stage is set, --kind start and --kind plan are refused while --kind recover is allowed.
+	startedPlan := strings.Replace(plan, `"status": "planned",`, `"status": "planned", "way": "solo", "stage": {"at": "build", "round": 2, "since": "2026-12-30T00:00:00Z"},`, 1)
+	dir2 := t.TempDir()
+	writeFile(t, filepath.Join(dir2, "roadmap.json"), startedPlan)
+	if err := startPlanSendFor(dir2, "1.1.0", "start", "t1", "/solo 1.1.0", "Ada", time.Now()); err == nil || !strings.Contains(err.Error(), "has already begun") {
+		t.Fatalf("expected start after stage refused with 'has already begun', got %v", err)
+	}
+	if err := runPlanSendWorkerFor(dir2, "1.1.0", "recover", "t1", "Continue 1.1.0", "Ada", "", time.Now()); err != nil {
+		t.Fatalf("recover worker failed: %v", err)
+	}
+	entries, err := planSendStatus(dir2, time.Now())
+	if err != nil || len(entries) != 1 || entries[0].Kind != "recover" || entries[0].Status != "sent" {
+		t.Fatalf("expected sent recover entry, got %+v err=%v", entries, err)
+	}
+	if say, err := cancelPlanSendFor(dir2, "1.1.0", "recover"); err != nil || say != "cancelled" {
+		t.Fatalf("expected recover cancel to succeed, got %q %v", say, err)
 	}
 }
 

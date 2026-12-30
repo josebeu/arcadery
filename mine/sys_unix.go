@@ -217,3 +217,11 @@ func sqlite3Path() string {
 func previewTempBase() string {
 	return cleanPath("/tmp")
 }
+
+func isTransientFileErr(err error) bool {
+	return errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EINTR) || errors.Is(err, syscall.EBUSY)
+}
+
+func renameReplace(tmp, dst string) error {
+	return os.Rename(tmp, dst)
+}

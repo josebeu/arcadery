@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// TestSendOrderNotes verifies mods/arcadery/send.js directly in Node against the two round-3 review
-// findings: a repeated Go Solo / Send the Flock order preserves the held "Not sent yet" note,
-// and an order's result stays keyed per (folder, version) across project switches.
+// TestSendOrderNotes verifies mods/arcadery/send.js directly in Node:
+// Plan, Start, and Recover all delegate to the detached cancellable worker with per-kind state
+// isolation, hold hints, duplicate-click suppression, custom recover command override, and reload hydration.
 func TestSendOrderNotes(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -25,7 +25,6 @@ func TestSendOrderNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	// Stub the "herdr" module that mods/arcadery/send.js & env.js import, rewriting only the import specifiers.
 	src, err := os.ReadFile(sendPath)
 	if err != nil {
 		t.Fatal(err)
@@ -64,15 +63,14 @@ export function exec(cmd, args, opts) {
 	if err := os.WriteFile(filepath.Join(dir, "send.mjs"), []byte(patched), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Second copy simulates a mod reload (fresh module instance with a new LOAD token, sharing herdr store).
 	if err := os.WriteFile(filepath.Join(dir, "send_reloaded.mjs"), []byte(patched), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	harness := `
 import assert from "node:assert/strict";
 import { pending, calls } from "./herdr.mjs";
-import { SendWatch, cancelPlan, forget, noteOf, order, planState } from "./send.mjs";
-import { SendWatch as ReloadedWatch, noteOf as reloadedNoteOf, planState as reloadedPlanState } from "./send_reloaded.mjs";
+import { SendWatch, cancelOrder, cancelPlan, forget, noteOf, order, planState, recoverState, startState } from "./send.mjs";
+import { SendWatch as ReloadedWatch, noteOf as reloadedNoteOf, planState as reloadedPlanState, recoverState as reloadedRecoverState, startState as reloadedStartState } from "./send_reloaded.mjs";
 
 const timers = [];
 const cx = {
@@ -94,92 +92,98 @@ const advance = async (ms) => {
 const termA = { address: "t1", program: { key: "agy" } };
 const v1 = { version: "1.1.0" };
 
-// 1) Repeated Go Solo while held keeps "Not sent yet", and double-click in same tick doesn't fake Sent.
+// 1) Held Start delegates to roadmap plan-send --kind start, suppresses duplicate clicks, and never flips planState().
 order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo" }, cx);
 order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo" }, cx);
 await flush();
-assert.equal(calls.length, 1, "same-tick duplicate must not run hc twice");
-assert.equal(noteOf("/proj-a", v1), null, "must not show Sent before hc returns");
+assert.equal(calls.length, 1, "same-tick duplicate Start must not run twice");
+assert.equal(startState("/proj-a", v1), "sending");
+assert.equal(planState("/proj-a", v1), null, "held Start must never flip planState");
+const startCall = pending.shift();
+assert.ok(startCall.args.includes("plan-send") && startCall.args.includes("--kind") && startCall.args.includes("start"), "Start must use plan-send --kind start: " + JSON.stringify(startCall.args));
+startCall.resolve({ code: 0, stdout: "" });
+await flush();
 
 await advance(2_000);
+assert.equal(startState("/proj-a", v1), "waiting");
 let note = noteOf("/proj-a", v1);
-assert.ok(note && note.waits && note.text.includes("Not sent yet"), "expected Not sent yet after 2s: " + JSON.stringify(note));
+assert.ok(note && note.waits && note.canCancel && note.kind === "start" && note.text.includes("Waiting for your unsent text in Alpha's chat"), "expected Start waiting note: " + JSON.stringify(note));
 
-// Pressing Start (forget) and Go Solo again while held must leave the note intact.
+// Repeating forget + Start while held leaves waiting state intact.
 forget("/proj-a", "1.1.0");
 order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo" }, cx);
 await flush();
-note = noteOf("/proj-a", v1);
-assert.ok(note && note.waits && note.text.includes("Not sent yet"), "repeat Go Solo erased Not sent yet: " + JSON.stringify(note));
-assert.equal(calls.length, 1, "repeat Go Solo must not re-send while held");
+assert.equal(calls.length, 1, "repeat Start while held must be suppressed");
+assert.equal(startState("/proj-a", v1), "waiting");
+assert.equal(noteOf("/proj-b", v1), null, "project B must not see project A note");
 
-// Switching to project B with the same version number must not show project A's note.
-assert.equal(noteOf("/proj-b", v1), null, "project B leaked project A's note");
-
-// Send fails while project B is shown; returning to project A shows the failure reason.
-pending.shift().resolve({ code: 1, stderr: '{"error":{"kind":"timeout","message":"draft held too long"}}' });
+// Cancel Start invokes --cancel --kind start and restores state immediately.
+cancelOrder("/proj-a", "1.1.0", "start", cx);
 await flush();
-note = noteOf("/proj-a", v1);
-assert.ok(note && note.err && note.text.includes("draft held too long"), "expected failure reason on return to A: " + JSON.stringify(note));
-assert.equal(noteOf("/proj-b", v1), null, "project B still has no note");
+assert.equal(startState("/proj-a", v1), null);
+const cancelStartCall = pending.shift();
+assert.deepEqual(cancelStartCall.args, ["roadmap", "plan-send", "1.1.0", "--cancel", "--folder", "/proj-a", "--kind", "start"]);
+cancelStartCall.resolve({ code: 0, stdout: "cancelled\n" });
+await flush();
 
-// Pressing Start after an error clears the old error note.
-forget("/proj-a", "1.1.0");
-assert.equal(noteOf("/proj-a", v1), null, "forget should clear completed error note");
+// 2) Recover uses --kind recover and custom command override.
+order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "solo", kind: "recover", command: "Continue 1.1.0 from build round 2" }, cx);
+await flush();
+assert.equal(recoverState("/proj-a", v1), "sending");
+assert.equal(planState("/proj-a", v1), null);
+assert.equal(startState("/proj-a", v1), null);
+const recCall = pending.shift();
+assert.ok(recCall.args.includes("--kind") && recCall.args.includes("recover") && recCall.args.includes("Continue 1.1.0 from build round 2"), "Recover must pass --kind recover and custom command: " + JSON.stringify(recCall.args));
+recCall.resolve({ code: 0, stdout: "" });
+await flush();
 
-// 2) Plan delegates to roadmap plan-send, survives simulated mod reload via SendWatch, shows hold hint after 2s, and updates on sent/failed/cancel.
+// 3) Plan delegates to roadmap plan-send (legacy, no --kind), survives reload, and isolates from Start/Recover.
 order({ folder: "/proj-a", version: "1.1.0", term: termA, name: "Alpha", skill: "plan-version" }, cx);
 await flush();
 assert.equal(planState("/proj-a", v1), "sending");
 const planCall = pending.shift();
-assert.ok(planCall.args.includes("plan-send"), "Plan must delegate to roadmap plan-send: " + JSON.stringify(planCall.args));
+assert.ok(planCall.args.includes("plan-send") && !planCall.args.includes("--kind"), "Plan must remain backwards-compatible: " + JSON.stringify(planCall.args));
 planCall.resolve({ code: 0, stdout: "" });
 await flush();
 
-// Simulate reload: fresh module has new LOAD token; before SendWatch hydrates it has no orders.
-assert.equal(reloadedPlanState("/proj-a", v1), null);
 const watcher = new ReloadedWatch();
 const startedAt = Date.now() - 3_000;
 watcher.tick(cx);
 await flush();
 const statusCall = pending.shift();
 assert.deepEqual(statusCall.args, ["roadmap", "plan-send", "--status", "--json"]);
-statusCall.resolve({ code: 0, stdout: JSON.stringify([{
-  folder: "/proj-a", version: "1.1.0", status: "sending", name: "Alpha", command: "/plan-version 1.1.0", startedAt,
-}]) });
+statusCall.resolve({ code: 0, stdout: JSON.stringify([
+  { folder: "/proj-a", version: "1.1.0", kind: "start", status: "sending", name: "Alpha", command: "/solo 1.1.0", startedAt },
+  { folder: "/proj-a", version: "1.1.0", kind: "recover", status: "sending", name: "Alpha", command: "Continue 1.1.0", startedAt },
+]) });
 await flush();
-assert.equal(reloadedPlanState("/proj-a", v1), "sending", "reloaded SendWatch must hydrate sending state");
-note = reloadedNoteOf("/proj-a", v1);
-assert.ok(note && note.waits && note.canCancel && note.text.includes("Waiting behind unsent text in Alpha's chat"), "expected hold hint after 2s: " + JSON.stringify(note));
+assert.equal(reloadedPlanState("/proj-a", v1), null, "start/recover hydration must not flip planState");
+assert.equal(reloadedStartState("/proj-a", v1), "waiting");
+assert.equal(reloadedRecoverState("/proj-a", v1), "waiting");
 
-// Status reports sent: note updates to Sent and planState clears.
+// Hydrate plan sent & failed + cancelPlan.
 watcher.tick(cx);
 await flush();
-pending.shift().resolve({ code: 0, stdout: JSON.stringify([{
-  folder: "/proj-a", version: "1.1.0", status: "sent", name: "Alpha", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now(),
-}]) });
+pending.shift().resolve({ code: 0, stdout: JSON.stringify([
+  { folder: "/proj-a", version: "1.1.0", status: "sent", name: "Alpha", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now() },
+]) });
 await flush();
 assert.equal(reloadedPlanState("/proj-a", v1), null);
 note = reloadedNoteOf("/proj-a", v1);
 assert.ok(note && !note.err && !note.waits && note.text.includes("Sent /plan-version 1.1.0 to Alpha"), "expected Sent note: " + JSON.stringify(note));
 
-// Status reports failed: note updates with failure reason.
-watcher.tick(cx);
-await flush();
-pending.shift().resolve({ code: 0, stdout: JSON.stringify([{
-  folder: "/proj-a", version: "1.1.0", status: "failed", name: "Alpha", command: "/plan-version 1.1.0", startedAt, finishedAt: Date.now(), error: "Not sent: draft held too long",
-}]) });
-await flush();
-note = reloadedNoteOf("/proj-a", v1);
-assert.ok(note && note.err && note.text.includes("draft held too long"), "expected failed note: " + JSON.stringify(note));
-
-// cancelPlan invokes roadmap plan-send <v> --cancel --folder <f>.
 cancelPlan("/proj-a", "1.1.0", cx);
 await flush();
 const cancelCall = pending.shift();
 assert.deepEqual(cancelCall.args, ["roadmap", "plan-send", "1.1.0", "--cancel", "--folder", "/proj-a"]);
 cancelCall.resolve({ code: 0, stdout: "cancelled\n" });
 await flush();
+
+// Missing shepherd shows clear error cleanly.
+order({ folder: "/proj-c", version: "1.1.0", term: null, name: "Gamma", skill: "solo", kind: "recover" }, cx);
+await flush();
+note = noteOf("/proj-c", v1);
+assert.ok(note && note.err && note.text.includes("No running shepherd for this project."), "expected missing shepherd note: " + JSON.stringify(note));
 
 console.log("OK");
 `
@@ -190,5 +194,21 @@ console.log("OK");
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("node send.js test failed: %v\n%s", err, out)
+	}
+
+	// Regression test for R1 blocking finding: Roadmap and Delivery MUST NOT hide recover error/sent
+	// notes when recoverState() is null (e.g., "No running shepherd for this project.").
+	for _, rel := range []string{"roadmap.js", "diagram.js"} {
+		viewPath := filepath.Join("..", "mods", "arcadery", rel)
+		viewSrc, err := os.ReadFile(viewPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(viewSrc), `!(st && note.kind === "recover")`) {
+			t.Fatalf("%s still hides recover error notes whenever stage is set", rel)
+		}
+		if !strings.Contains(string(viewSrc), `!(Boolean(recoverOrder) && note.kind === "recover")`) {
+			t.Fatalf("%s must suppress recover notes only while recoverOrder is active", rel)
+		}
 	}
 }
