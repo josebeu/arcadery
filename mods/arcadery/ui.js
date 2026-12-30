@@ -91,6 +91,10 @@ export const openAutomapDialog = ({ folder = "", project = "" } = {}) => openArc
   { mode: "automap", folder, project },
   { width: 580, height: 440 },
 );
+export const openUpdateDialog = (info = {}) => openArcaderyDialog(
+  { mode: "update", ...info },
+  { width: 520, height: 340 },
+);
 
 // What holds text that a dark theme leaves straight on the picture: on a light one, a sheet of the panels' own color. Nothing on a dark one.
 export const sheet = (t, el, x = 10, y = 4) => isLight(t) ? el.px(x).py(y).rounded(8).bg(PANEL).border(1).border_color(LINE) : el;

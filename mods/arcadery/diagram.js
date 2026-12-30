@@ -8,7 +8,7 @@ import { mark, node, roadmaps, shownView } from "./agents.js";
 import { crew } from "./crew.js";
 import { findPan } from "./pan.js";
 import { viewSwitch } from "./panels.js";
-import { cancelPlan, forget, noteOf, order, planState } from "./send.js";
+import { cancelOrder, forget, noteOf, order, planState, recoverState, startState } from "./send.js";
 import { askOf, askPill } from "./asks.js";
 import { RunnerControls, StartBox, driverOf, hasRunner, runOf, stageBadge } from "./runner.js";
 import { FLOW, STAGE_INDEX, WAYS, byShepherd, fmtDuration, fmtTokens, modeHelp, modeLabel, publishStage, stageSignature, unmet, stageOf, watchRoadmap } from "./stage.js";
@@ -617,17 +617,20 @@ export default class Diagram {
     const activeRun = runOf(this.folder, v.version);
     const driver = st ? driverOf(this.folder, v.version, st) : null;
     const badge = st ? stageBadge(t, this.folder, v.version, st) : null;
-    const runner = this.runner.view(t, "diag", this.folder, v.version, st?.waiting, st);
+    const leadName = this.forPan ? "Pan" : (orch?.lead?.name ?? "Shepherd");
+    const harness = orch?.terminal?.program?.key ?? null;
+    const runner = this.runner.view(t, "diag", this.folder, v.version, st?.waiting, st, { way: v.way || st?.way, term: orch?.terminal ?? null, leadName, harness });
     const planning = !st && isFuture ? planState(this.folder, v) : null;
+    const startingOrder = !st && isFuture ? startState(this.folder, v) : null;
     const canPlan = !st && !isShipped && isFuture;
     const first = unmet(versions, v);
-    const canStart = v.ready === true && !st && !planning && !activeRun?.continue && !hasRunning && !first.length && isFuture;
-    const confirming = this.starting.version === v.version && !planning;
-    const leadName = this.forPan ? "Pan" : (orch?.lead?.name ?? "Shepherd");
+    const canStart = v.ready === true && !st && !planning && !startingOrder && !activeRun?.continue && !hasRunning && !first.length && isFuture;
+    const confirming = this.starting.version === v.version && !planning && !startingOrder;
     const note = noteOf(this.folder, v);
+    const recoverOrder = st ? recoverState(this.folder, v) : null;
+    const showNote = Boolean(note) && !(startingOrder && note.kind === "start") && !(Boolean(recoverOrder) && note.kind === "recover");
     const activeExecIdx = st ? (STAGE_INDEX[st.at] ?? -1) : -1;
     const atWork = st ? this.atWork(orch, st.at, st.way) : [];
-    const harness = orch?.terminal?.program?.key ?? null;
     const activeHarness = normHarness(harness) ?? normHarness(runsOn);
     const activeHarnessInfo = HARNESS[activeHarness] ?? null;
     const noSolo = Boolean(activeHarness) && activeHarness !== "claude" && activeHarness !== "agy";
@@ -728,6 +731,14 @@ export default class Diagram {
           .when(canPlan, (el) => el.child(button(t, `diag-plan-${v.version}`, planning ? (planning === "sending" ? "Sending" : "Planning") : v.flagged || v.ready ? "Re-plan" : "Plan",
             (cx) => this.plan(v.version, cx),
             { strong: !v.ready && !planning, off: Boolean(planning), tip: planning ? `${leadName} is at it` : "Grooms the version's specs, challenges them with a fresh agent, and marks it ready to start (never builds yet)" })))
+          .when(!st && Boolean(startingOrder), (el) => el.child(h_flex().gap(8).items_center()
+            .child(button(t, `diag-starting-${v.version}`,
+              startingOrder === "waiting" ? `Waiting for your unsent text in ${leadName}'s chat` : "Sending…",
+              () => {},
+              { off: true, tip: startingOrder === "waiting" ? `Waiting for your unsent text in ${leadName}'s chat` : `Sending start order to ${leadName}` }))
+            .child(button(t, `diag-cancel-start-${v.version}`, "Cancel",
+              (cx) => cancelOrder(this.folder, v.version, "start", cx),
+              { tip: "Stop waiting to send Start to the shepherd" }))))
           .when(canStart && !confirming, (el) => el.child(button(t, `diag-start-${v.version}`, `Start ${v.version}`,
             (cx) => this.ask(v.version, cx),
             { strong: true, tip: "Builds, reviews, tests, merges and deploys this version, then checks it live and runs a retro. Asks once more to confirm" }))))
@@ -738,11 +749,11 @@ export default class Diagram {
         .when(Boolean(runner), (el) => el.child(runner))
         .when(confirming, (el) => el.child(this.starting.view(t, `diag-${v.version}`,
           { leadName, harness, start: (way, version, cx) => this.launch(way, version, cx) })))
-        .when(Boolean(note), (el) => el.child(h_flex().w_full().gap(8).items_center()
+        .when(showNote, (el) => el.child(h_flex().w_full().gap(8).items_center()
           .child(div().flex_1().min_w(0).whitespace_normal().text_size(12).text_color(note.err ? t.blocked : note.waits ? t.muted : t.done).child(note.text))
           .when(Boolean(note.canCancel), (x) => x.child(button(t, `diag-cancel-plan-${v.version}`, "Cancel",
-            (cx) => cancelPlan(this.folder, v.version, cx),
-            { tip: "Stop waiting to send Plan to the shepherd" }))))))
+            (cx) => cancelOrder(this.folder, v.version, note.kind ?? "plan", cx),
+            { tip: "Stop waiting to send this order to the shepherd" }))))))
 
       // 3. Architectural 7-stage pipeline + geometric loopback tracks
       .child(this.pipeline(t, v, st, m, isShipped, activeExecIdx, atWork, activeRun, driver, v.way === "solo" ? (HARNESS[harness === "antigravity" ? "agy" : harness] ? (harness === "antigravity" ? "agy" : harness) : "claude") : null))

@@ -30,11 +30,11 @@ const roadmapUsage = `usage: arcadery roadmap <command> [--folder <project>]
   ready <version>                        every spec is groomed and challenged: the person can start it
   planning <version> [--over]            the version is being planned: the Roadmap says so and Plan can't be pressed again;
                                          --over clears the mark
-  plan-send <version> --terminal <t> --command <cmd> [--name <n>] [--folder <project>]
-                                         send a Plan command in a detached worker and mark planning after hc send succeeds
+  plan-send <version> --terminal <t> --command <cmd> [--name <n>] [--kind plan|start|recover] [--folder <project>]
+                                         send a Plan/Start/Recover command in a detached worker (marks planning only for plan)
   plan-send --status [--json] [--folder <project>]
                                          report active or recent plan-send jobs (pruning dead or expired workers)
-  plan-send <version> --cancel [--folder <project>]
+  plan-send <version> --cancel [--kind plan|start|recover] [--folder <project>]
                                          cancel a held plan-send worker
   stage <version> build [--way flock|solo] [--session <id>] [--why <text>] [--again]
                                          start, or go back with findings (--again: the person allowed
@@ -96,7 +96,7 @@ func roadmap(args []string) error {
 			words = append(words, args[i])
 		case name == "again" || name == "over" || name == "status" || name == "json" || name == "cancel" || name == "worker":
 			flags[name] = "yes"
-		case (name == "folder" || name == "why" || name == "version" || name == "commit" || name == "way" || name == "pr" || name == "terminal" || name == "command" || name == "name" || name == "run-id" || workedFlags[name]) && i+1 < len(args):
+		case (name == "folder" || name == "why" || name == "version" || name == "commit" || name == "way" || name == "pr" || name == "terminal" || name == "command" || name == "name" || name == "run-id" || name == "kind" || workedFlags[name]) && i+1 < len(args):
 			i++
 			flags[name] = args[i]
 		default:
@@ -150,7 +150,7 @@ func roadmap(args []string) error {
 			name == "way" && words[0] != "stage" ||
 			name == "pr" && !(words[0] == "stage" && len(words) == 3 && words[2] == "retro") ||
 			name == "over" && words[0] != "planning" ||
-			(name == "status" || name == "json" || name == "cancel" || name == "worker" || name == "terminal" || name == "command" || name == "name" || name == "run-id") {
+			(name == "status" || name == "json" || name == "cancel" || name == "worker" || name == "terminal" || name == "command" || name == "name" || name == "run-id" || name == "kind") {
 			return errors.New(roadmapUsage)
 		}
 	}
@@ -1458,9 +1458,12 @@ func show(r *object, id string) (string, error) {
 
 const planSendTTL = 600 * time.Second
 
+var errCorruptPlanSend = errors.New("corrupt plan-send state")
+
 type planSendState struct {
 	Folder     string `json:"folder"`
 	Version    string `json:"version"`
+	Kind       string `json:"kind,omitempty"` // plan (default), start, recover
 	Terminal   string `json:"terminal"`
 	Command    string `json:"command"`
 	Name       string `json:"name,omitempty"`
@@ -1473,11 +1476,24 @@ type planSendState struct {
 	Warning    string `json:"warning,omitempty"`
 }
 
-func withPlanSendLock(folder, ver string, fn func() error) error {
-	if err := os.MkdirAll(planSendDir(), 0o755); err != nil {
+func normalizeSendKind(kind string) (string, error) {
+	switch strings.TrimSpace(kind) {
+	case "", "plan":
+		return "plan", nil
+	case "start":
+		return "start", nil
+	case "recover":
+		return "recover", nil
+	default:
+		return "", fmt.Errorf("unknown --kind %q (expected plan, start, or recover)", kind)
+	}
+}
+
+func withPlanSendLockPath(lockPath string, fn func() error) error {
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(planSendFile(folder, ver)+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
@@ -1492,13 +1508,30 @@ func withPlanSendLock(folder, ver string, fn func() error) error {
 	return fn()
 }
 
+func withPlanSendLockFor(folder, ver, kind string, fn func() error) error {
+	return withPlanSendLockPath(planSendFileFor(folder, ver, kind)+".lock", fn)
+}
+
+func withPlanSendLock(folder, ver string, fn func() error) error {
+	return withPlanSendLockFor(folder, ver, "plan", fn)
+}
+
 func planSendDir() string {
 	return filepath.Join(cacheDir(), "sending")
 }
 
-func planSendFile(folder, ver string) string {
-	h := sha256.Sum256([]byte(filepath.Clean(folder) + "\x00" + ver))
+func planSendFileFor(folder, ver, kind string) string {
+	k, err := normalizeSendKind(kind)
+	if err != nil || k == "plan" {
+		h := sha256.Sum256([]byte(filepath.Clean(folder) + "\x00" + ver))
+		return filepath.Join(planSendDir(), hex.EncodeToString(h[:12])+".json")
+	}
+	h := sha256.Sum256([]byte(filepath.Clean(folder) + "\x00" + ver + "\x00" + k))
 	return filepath.Join(planSendDir(), hex.EncodeToString(h[:12])+".json")
+}
+
+func planSendFile(folder, ver string) string {
+	return planSendFileFor(folder, ver, "plan")
 }
 
 func writePlanSendState(st planSendState) error {
@@ -1506,26 +1539,62 @@ func writePlanSendState(st planSendState) error {
 		return err
 	}
 	st.Folder = filepath.Clean(st.Folder)
+	if st.Kind == "" {
+		st.Kind = "plan"
+	}
 	data, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
-	path := planSendFile(st.Folder, st.Version)
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	path := planSendFileFor(st.Folder, st.Version, st.Kind)
+	tmpFile, err := os.CreateTemp(planSendDir(), ".plan-send-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := tmpFile.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Chmod(0o644); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		return err
+	}
+	if err := renameReplace(tmp, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 func readPlanSendFile(path string) (planSendState, error) {
-	data, err := os.ReadFile(path)
+	var data []byte
+	var err error
+	for i := 0; i < 5; i++ {
+		data, err = os.ReadFile(path)
+		if err == nil || !isTransientFileErr(err) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if err != nil {
 		return planSendState{}, err
 	}
 	var st planSendState
 	if err := json.Unmarshal(data, &st); err != nil {
-		return planSendState{}, err
+		return planSendState{}, fmt.Errorf("%w: %v", errCorruptPlanSend, err)
+	}
+	if st.Kind == "" {
+		st.Kind = "plan"
 	}
 	return st, nil
 }
@@ -1560,6 +1629,10 @@ func planSendErrorText(out []byte, err error) string {
 }
 
 func planSendStatus(filterFolder string, now time.Time) ([]planSendState, error) {
+	return planSendStatusWithReader(filterFolder, now, readPlanSendFile)
+}
+
+func planSendStatusWithReader(filterFolder string, now time.Time, read func(string) (planSendState, error)) ([]planSendState, error) {
 	entries, err := os.ReadDir(planSendDir())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1573,31 +1646,60 @@ func planSendStatus(filterFolder string, now time.Time) ([]planSendState, error)
 	}
 	nowMs := now.UnixMilli()
 	ttlMs := planSendTTL.Milliseconds()
+	shouldPrune := func(st planSendState) bool {
+		if st.Status == "sending" {
+			return st.StartedAt <= 0 || nowMs-st.StartedAt > ttlMs || !planSendPIDAlive(st.PID)
+		}
+		ref := st.FinishedAt
+		if ref <= 0 {
+			ref = st.StartedAt
+		}
+		return ref <= 0 || nowMs-ref > ttlMs
+	}
 	out := make([]planSendState, 0, len(entries))
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		path := filepath.Join(planSendDir(), e.Name())
-		st, err := readPlanSendFile(path)
+		lockPath := strings.TrimSuffix(path, ".json") + ".lock"
+		st, err := read(path)
 		if err != nil {
-			_ = os.Remove(path)
+			if errors.Is(err, errCorruptPlanSend) {
+				_ = withPlanSendLockPath(lockPath, func() error {
+					if _, rerr := read(path); errors.Is(rerr, errCorruptPlanSend) {
+						_ = os.Remove(path)
+					}
+					return nil
+				})
+			}
+			// Never delete on transient read/sharing errors or missing files.
 			continue
 		}
-		if st.Status == "sending" {
-			if st.StartedAt <= 0 || nowMs-st.StartedAt > ttlMs || !planSendPIDAlive(st.PID) {
-				_ = os.Remove(path)
+		if shouldPrune(st) {
+			var kept *planSendState
+			_ = withPlanSendLockPath(lockPath, func() error {
+				cur, rerr := read(path)
+				if rerr != nil {
+					if errors.Is(rerr, errCorruptPlanSend) {
+						_ = os.Remove(path)
+					}
+					return nil
+				}
+				if shouldPrune(cur) {
+					_ = os.Remove(path)
+					return nil
+				}
+				kept = &cur
+				return nil
+			})
+			if kept == nil {
 				continue
 			}
-		} else {
-			ref := st.FinishedAt
-			if ref <= 0 {
-				ref = st.StartedAt
-			}
-			if ref <= 0 || nowMs-ref > ttlMs {
-				_ = os.Remove(path)
-				continue
-			}
+			st = *kept
+		}
+		if st.Kind == "" {
+			st.Kind = "plan"
 		}
 		if cleanFilter != "" && filepath.Clean(st.Folder) != cleanFilter {
 			continue
@@ -1607,10 +1709,14 @@ func planSendStatus(filterFolder string, now time.Time) ([]planSendState, error)
 	return out, nil
 }
 
-func cancelPlanSend(folder, ver string) (string, error) {
+func cancelPlanSendFor(folder, ver, kind string) (string, error) {
+	k, err := normalizeSendKind(kind)
+	if err != nil {
+		return "", err
+	}
 	say := "nothing sending"
-	err := withPlanSendLock(folder, ver, func() error {
-		path := planSendFile(folder, ver)
+	err = withPlanSendLockFor(folder, ver, k, func() error {
+		path := planSendFileFor(folder, ver, k)
 		st, err := readPlanSendFile(path)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
@@ -1631,15 +1737,28 @@ func cancelPlanSend(folder, ver string) (string, error) {
 	return say, err
 }
 
+func cancelPlanSend(folder, ver string) (string, error) {
+	return cancelPlanSendFor(folder, ver, "plan")
+}
+
 func runPlanSendWorker(folder, ver, terminal, command, name string, started time.Time) error {
-	return runPlanSendWorkerWithID(folder, ver, terminal, command, name, "", started)
+	return runPlanSendWorkerFor(folder, ver, "plan", terminal, command, name, "", started)
 }
 
 func runPlanSendWorkerWithID(folder, ver, terminal, command, name, runID string, started time.Time) error {
+	return runPlanSendWorkerFor(folder, ver, "plan", terminal, command, name, runID, started)
+}
+
+func runPlanSendWorkerFor(folder, ver, kind, terminal, command, name, runID string, started time.Time) error {
+	k, err := normalizeSendKind(kind)
+	if err != nil {
+		return err
+	}
 	folder = filepath.Clean(folder)
 	st := planSendState{
 		Folder:    folder,
 		Version:   ver,
+		Kind:      k,
 		Terminal:  terminal,
 		Command:   command,
 		Name:      name,
@@ -1649,8 +1768,8 @@ func runPlanSendWorkerWithID(folder, ver, terminal, command, name, runID string,
 		StartedAt: started.UnixMilli(),
 	}
 	cancelled := false
-	if err := withPlanSendLock(folder, ver, func() error {
-		existing, err := readPlanSendFile(planSendFile(folder, ver))
+	if err := withPlanSendLockFor(folder, ver, k, func() error {
+		existing, err := readPlanSendFile(planSendFileFor(folder, ver, k))
 		if runID != "" {
 			if err != nil || (existing.RunID != "" && existing.RunID != runID) {
 				cancelled = true
@@ -1676,9 +1795,9 @@ func runPlanSendWorkerWithID(folder, ver, terminal, command, name, runID string,
 		st.PID = 0
 		st.FinishedAt = time.Now().UnixMilli()
 		st.Error = planSendErrorText(out, err)
-		_ = withPlanSendLock(folder, ver, func() error {
+		_ = withPlanSendLockFor(folder, ver, k, func() error {
 			if runID != "" {
-				if cur, rerr := readPlanSendFile(planSendFile(folder, ver)); rerr != nil || (cur.RunID != "" && cur.RunID != runID) {
+				if cur, rerr := readPlanSendFile(planSendFileFor(folder, ver, k)); rerr != nil || (cur.RunID != "" && cur.RunID != runID) {
 					return nil
 				}
 			}
@@ -1686,21 +1805,24 @@ func runPlanSendWorkerWithID(folder, ver, terminal, command, name, runID string,
 		})
 		return err
 	}
-	// Acquire lockFolder ONLY AFTER hc send exits 0 to write the planning mark.
-	path := filepath.Join(folder, "roadmap.json")
-	markErr := changeRoadmap(path, 5, time.Now, time.Sleep, func(r *object) (bool, error) {
-		_, changed, err := planning(r, ver, false, time.Now())
-		return changed, err
-	})
+	var markErr error
+	if k == "plan" {
+		// Acquire lockFolder ONLY AFTER hc send exits 0 to write the planning mark.
+		path := filepath.Join(folder, "roadmap.json")
+		markErr = changeRoadmap(path, 5, time.Now, time.Sleep, func(r *object) (bool, error) {
+			_, changed, err := planning(r, ver, false, time.Now())
+			return changed, err
+		})
+	}
 	st.Status = "sent"
 	st.PID = 0
 	st.FinishedAt = time.Now().UnixMilli()
 	if markErr != nil {
 		st.Warning = markErr.Error()
 	}
-	_ = withPlanSendLock(folder, ver, func() error {
+	_ = withPlanSendLockFor(folder, ver, k, func() error {
 		if runID != "" {
-			if cur, rerr := readPlanSendFile(planSendFile(folder, ver)); rerr != nil || (cur.RunID != "" && cur.RunID != runID) {
+			if cur, rerr := readPlanSendFile(planSendFileFor(folder, ver, k)); rerr != nil || (cur.RunID != "" && cur.RunID != runID) {
 				return nil
 			}
 		}
@@ -1710,6 +1832,14 @@ func runPlanSendWorkerWithID(folder, ver, terminal, command, name, runID string,
 }
 
 func startPlanSend(folder, ver, terminal, command, name string, now time.Time) error {
+	return startPlanSendFor(folder, ver, "plan", terminal, command, name, now)
+}
+
+func startPlanSendFor(folder, ver, kind, terminal, command, name string, now time.Time) error {
+	k, err := normalizeSendKind(kind)
+	if err != nil {
+		return err
+	}
 	folder = filepath.Clean(folder)
 	path := filepath.Join(folder, "roadmap.json")
 	_, r, err := readRoadmapAt(path)
@@ -1723,28 +1853,36 @@ func startPlanSend(folder, ver, terminal, command, name string, now time.Time) e
 	if s := v.text("status"); s != "planned" && s != "proposed" {
 		return fmt.Errorf("%s has shipped", ver)
 	}
-	if v.get("stage") != nil {
+	if k == "recover" {
+		if v.get("stage") == nil {
+			return fmt.Errorf("%s has not begun", ver)
+		}
+	} else if v.get("stage") != nil {
 		return fmt.Errorf("%s has already begun", ver)
 	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return withPlanSendLock(folder, ver, func() error {
-		if existing, err := readPlanSendFile(planSendFile(folder, ver)); err == nil && existing.Status == "sending" {
+	return withPlanSendLockFor(folder, ver, k, func() error {
+		if existing, err := readPlanSendFile(planSendFileFor(folder, ver, k)); err == nil && existing.Status == "sending" {
 			if now.UnixMilli()-existing.StartedAt <= planSendTTL.Milliseconds() && planSendPIDAlive(existing.PID) {
 				return nil
 			}
 		}
 		runID := newID()
-		cmd := exec.Command(exe, "roadmap", "plan-send", ver,
+		args := []string{"roadmap", "plan-send", ver,
 			"--folder", folder,
 			"--terminal", terminal,
 			"--command", command,
 			"--name", name,
 			"--run-id", runID,
 			"--worker",
-		)
+		}
+		if k != "plan" {
+			args = append(args, "--kind", k)
+		}
+		cmd := exec.Command(exe, args...)
 		setDetached(cmd)
 		cmd.Stdin = nil
 		cmd.Stdout = nil
@@ -1755,6 +1893,7 @@ func startPlanSend(folder, ver, terminal, command, name string, now time.Time) e
 		st := planSendState{
 			Folder:    folder,
 			Version:   ver,
+			Kind:      k,
 			Terminal:  terminal,
 			Command:   command,
 			Name:      name,
@@ -1792,8 +1931,12 @@ func roadmapPlanSend(words []string, folder, explicitFolder string, flags map[st
 		return errors.New(roadmapUsage)
 	}
 	ver := words[0]
+	kind, err := normalizeSendKind(flags["kind"])
+	if err != nil {
+		return err
+	}
 	if flags["cancel"] != "" {
-		say, err := cancelPlanSend(folder, ver)
+		say, err := cancelPlanSendFor(folder, ver, kind)
 		if err != nil {
 			return err
 		}
@@ -1807,9 +1950,9 @@ func roadmapPlanSend(words []string, folder, explicitFolder string, flags map[st
 		return errors.New(roadmapUsage)
 	}
 	if flags["worker"] != "" {
-		return runPlanSendWorkerWithID(folder, ver, term, cmd, name, flags["run-id"], time.Now())
+		return runPlanSendWorkerFor(folder, ver, kind, term, cmd, name, flags["run-id"], time.Now())
 	}
-	if err := startPlanSend(folder, ver, term, cmd, name, time.Now()); err != nil {
+	if err := startPlanSendFor(folder, ver, kind, term, cmd, name, time.Now()); err != nil {
 		return err
 	}
 	fmt.Printf("sending %s\n", ver)

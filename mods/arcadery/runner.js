@@ -9,6 +9,7 @@ import { node, shownView } from "./agents.js";
 import { findPan } from "./pan.js";
 import { crew } from "./crew.js";
 import { GLASS, GLASS_STRONG, LINE, button, display, infoIcon, mono, openModeLabelDialog, when } from "./ui.js";
+import { cancelOrder, order, recoverState } from "./send.js";
 import { helper, normPath, samePath } from "./env.js";
 
 const plain = (folder) => normPath(folder);
@@ -361,14 +362,63 @@ export class RunnerControls {
           .child(button(t, `${key}-stop-no`, "Keep it running", (cx) => { this.stopping = null; cx.notify(); }))));
   }
 
-  // Nothing at all for a version no runner has carried. `told` is what the view already says it waits for.
-  view(t, key, folder, version, told, stage) {
+  // Recovery card for an idle in-progress Solo or Multi-Harness build (no live runner, no stage.waiting, no active worker).
+  recoverView(t, key, folder, version, stage, way, { term, leadName, harness } = {}) {
+    if (!stage?.at || stage.waiting || (way !== "solo" && way !== "flock")) return null;
+    const driver = driverOf(folder, version, stage);
+    if (driver.mode !== "idle") return null;
+    const who = leadName === "Shepherd" ? "the shepherd" : (leadName || "the shepherd");
+    const active = normHarness(harness) ?? normHarness(shared("mine.on"));
+    const harnessName = HARNESS_LABEL[active] ?? active ?? "this harness";
+    const unsupported = way === "solo" && Boolean(active) && active !== "claude" && active !== "agy";
+    const step = STAGE_LABEL[stage.at] ?? stage.at;
+    const round = stage.round ? ` · round ${stage.round}` : "";
+    const rec = recoverState(folder, { version });
+    const wayText = modeLabel(way);
+    const resumeCmd = `Continue ${version} (${wayText}) from roadmap.json stage ${stage.at}${stage.round ? ` (round ${stage.round})` : ""}. Inspect the existing worktree and open state first; do not restart from scratch.`;
+    const line = (text, color) => div().text_size(12).line_height("17px").text_color(color).whitespace_normal().child(text);
+    return v_flex().id(`${key}-recover`).w_full().p(10).gap(8).rounded(8).bg(GLASS).border(1).border_color(unsupported ? t.blocked + "66" : LINE)
+      .on_click((_e, cx) => cx.stop_propagation())
+      .child(h_flex().w_full().gap(8).items_center()
+        .child(div().size(7).flex_none().rounded(4).bg(unsupported ? t.blocked : t.idle))
+        .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted).child(`${wayText} paused · ${step}${round}`)))
+      .when(unsupported, (el) => el.child(line(`${modeLabel("solo")} requires Claude Code or Antigravity (currently on ${harnessName}). Switch harness to continue.`, t.blocked)))
+      .when(!unsupported && rec === "waiting", (el) => el.child(line(`Waiting for your unsent text in ${who}'s chat`, t.muted)))
+      .when(!unsupported && rec === "sending", (el) => el.child(line(`Sending recovery order to ${who}…`, t.muted)))
+      .when(!unsupported && !rec, (el) => el.child(line(`No active agent is running ${step}${round}. Continue asks ${who} to pick up from roadmap.json.`, t.foreground)))
+      .child(h_flex().w_full().flex_wrap().gap(8)
+        .when(Boolean(rec), (el) => el
+          .child(button(t, `${key}-recover-cancel`, "Cancel", (cx) => cancelOrder(folder, version, "recover", cx),
+            { tip: `Stop waiting to send Continue to ${who}` })))
+        .when(!rec, (el) => el
+          .child(button(t, `${key}-recover-continue`, "Continue", (cx) => order({
+            folder,
+            version,
+            term,
+            name: who,
+            skill: way === "solo" ? "solo" : "deliver",
+            kind: "recover",
+            command: resumeCmd,
+          }, cx), {
+            strong: !unsupported,
+            off: unsupported,
+            tip: unsupported
+              ? `${modeLabel("solo")} requires Claude Code or Antigravity`
+              : `Ask ${who} to resume ${version} from ${step}${round}`,
+          }))));
+  }
+
+  // Nothing at all for a version no runner has carried (unless an idle Solo/Flock build needs recovery). `told` is what the view already says it waits for.
+  view(t, key, folder, version, told, stage, opts) {
     const r = runOf(folder, version), note = this.note?.version === version ? this.note : null;
     const said = note && h_flex().w_full().gap(8).items_start()
       .child(div().flex_1().min_w(0).text_size(12).text_color(note.err ? t.blocked : t.muted).whitespace_normal().child(note.text))
       .child(button(t, `${key}-note-clear`, "×", (cx) => { this.note = null; cx.notify(); }, { tip: "Dismiss message" }));
     if (stage?.takeover) return this.taken(t, key, folder, version, told, stage.takeover, r, said);
-    if (!r || !r.alive && !r.continue && !r.waiting && !r.left) return said || null;
+    if (!r || !r.alive && !r.continue && !r.waiting && !r.left) {
+      const rec = opts?.way ? this.recoverView(t, key, folder, version, stage, opts.way, opts) : null;
+      return rec || said || null;
+    }
     const driver = driverOf(folder, version, stage);
     const orchLive = !r.alive && driver.mode === "orchestrator";
     const asking = this.stopping === version && r.alive;

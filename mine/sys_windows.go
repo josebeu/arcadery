@@ -274,3 +274,21 @@ func sqlite3Path() string {
 func previewTempBase() string {
 	return os.TempDir()
 }
+
+const winErrorSharingViolation = syscall.Errno(32)
+
+func isTransientFileErr(err error) bool {
+	return errors.Is(err, winErrorSharingViolation) || errors.Is(err, winErrorAccessDenied) || errors.Is(err, winErrorLockViolation)
+}
+
+func renameReplace(tmp, dst string) error {
+	var err error
+	for i := 0; i < 20; i++ {
+		err = os.Rename(tmp, dst)
+		if err == nil || !isTransientFileErr(err) {
+			return err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return err
+}

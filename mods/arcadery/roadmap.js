@@ -8,7 +8,7 @@ import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { appHome, checking, exec, readTextFile, run, shared, spaces, theme, window } from "herdr";
 import { node, shownView } from "./agents.js";
 import { led, shepherdOf } from "./leads.js";
-import { cancelPlan, forget, noteOf, order, planState } from "./send.js";
+import { cancelOrder, forget, noteOf, order, planState, recoverState, startState } from "./send.js";
 import { askPill, decisions } from "./asks.js";
 import { RunnerControls, StartBox, hasRunner, runOf, stageBadge } from "./runner.js";
 import { FLOW, STAGE_INDEX, publishStage, stageSignature, unmet, stageOf, watchRoadmap } from "./stage.js";
@@ -346,15 +346,19 @@ export default class Roadmap {
     const first = unmet(list(this.map?.versions), v);
     const ask = decisions().find((x) => x.version === v.version && x.folder?.replace(/\/+$/, "") === this.folder);
     const run = runOf(this.folder, v.version), badge = st ? stageBadge(t, this.folder, v.version, st) : null;
-    const runner = this.runner.view(t, `roadmap-${id}`, this.folder, v.version, st?.waiting, st);
-    const ahead = v.status === "planned" || v.status === "proposed", planning = !st && ahead ? planState(this.folder, v) : null;
-    const canStart = v.ready === true && !st && !planning && !run?.continue && !hasRunning && !first.length && ahead;
     const leadName = this.leadName();
+    const term = shepherdOf(this.folder);
+    const runner = this.runner.view(t, `roadmap-${id}`, this.folder, v.version, st?.waiting, st, { way: v.way || st?.way, term, leadName, harness: term?.program?.key ?? null });
+    const ahead = v.status === "planned" || v.status === "proposed", planning = !st && ahead ? planState(this.folder, v) : null;
+    const startingOrder = !st && ahead ? startState(this.folder, v) : null;
+    const canStart = v.ready === true && !st && !planning && !startingOrder && !run?.continue && !hasRunning && !first.length && ahead;
     const dot = st ? badge.color : now ? t.accent : v.status === "released" ? t.done : null;
     // The next version, and any later one once opened: Plan until it is ready, then Start.
     const canPlan = !st && !planning && v.ready !== true && (lead || open) && ahead;
-    const confirming = this.starting.version === v.version && !planning;
+    const confirming = this.starting.version === v.version && !planning && !startingOrder;
     const note = noteOf(this.folder, v);
+    const recoverOrder = st ? recoverState(this.folder, v) : null;
+    const showNote = Boolean(note) && !(startingOrder && note.kind === "start") && !(Boolean(recoverOrder) && note.kind === "recover");
     return div().id(`roadmap-${id}`).relative().w_full().flex_none()
       .when(more, (el) => el.child(div().absolute().left(RAIL).top(17).bottom(-17).w(1).bg(t.input)))
       .child(div().absolute().left(RAIL - 4).top(13).size(9).rounded(5).bg(dot ?? t.surface).border(1).border_color(dot ?? t.idle))
@@ -381,6 +385,11 @@ export default class Roadmap {
             .tooltip(planning === "sending" ? `On its way to ${leadName === "Shepherd" ? "the shepherd" : leadName}` : `${leadName === "Shepherd" ? "The shepherd" : leadName} is working out the specs of ${v.version}`)
             .on_click((_e, cx) => cx.stop_propagation())
             .child(planning === "sending" ? "Sending" : "Planning")))
+          .when(!st && Boolean(startingOrder), (el) => el.child(h_flex().id(`roadmap-starting-${id}`).h(22).px(8).gap(6).flex_none().items_center().rounded(5)
+            .border(1).border_color(LINE).text_color(t.muted).font_family("Plus Jakarta Sans").font_weight(700).text_size(11)
+            .tooltip(startingOrder === "waiting" ? `Waiting for your unsent text in ${leadName === "Shepherd" ? "the shepherd" : leadName}'s chat` : `Sending start order to ${leadName === "Shepherd" ? "the shepherd" : leadName}`)
+            .on_click((_e, cx) => cx.stop_propagation())
+            .child(startingOrder === "waiting" ? "Waiting…" : "Sending")))
           .when(!st && canStart && !confirming, (el) => el.child(h_flex().id(`roadmap-start-${id}`).h(22).px(8).flex_none().items_center().rounded(5).cursor_pointer()
             .bg(t.solid).text_color(t.solid_foreground).hover((x) => x.opacity(0.88))
             .font_family("Plus Jakarta Sans").font_weight(700).text_size(11)
@@ -395,14 +404,25 @@ export default class Roadmap {
         .when(!st, (el) => el.child(h_flex().w_full().h(4).gap(2).children(specs.map((s) => div().h(4).flex_1().rounded(1).bg(tone(t, s.status)))))))
       .when(confirming, (el) => el.child(div().ml(INSET).mr(16).my(4).child(this.starting.view(t, `roadmap-${id}`,
         { leadName, harness: shepherdOf(this.folder)?.program?.key ?? null, start: (way, version, cx) => this.launch(way, version, cx) }))))
+      .when(Boolean(startingOrder), (el) => el.child(h_flex().ml(INSET).mr(16).pb(4).gap(8).items_center()
+        .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(t.muted)
+          .child(startingOrder === "waiting"
+            ? `Waiting for your unsent text in ${leadName === "Shepherd" ? "the shepherd" : leadName}'s chat`
+            : `Sending start order to ${leadName === "Shepherd" ? "the shepherd" : leadName}…`))
+        .child(h_flex().id(`roadmap-cancel-start-${id}`).h(20).px(7).flex_none().items_center().rounded(5).cursor_pointer()
+          .bg(GLASS).border(1).border_color(EDGE).text_color(t.foreground).hover((h) => h.bg(veil("1a")))
+          .font_family("Plus Jakarta Sans").font_weight(600).text_size(10.5)
+          .tooltip("Stop waiting to send Start to the shepherd")
+          .on_click((_e, cx) => { cx.stop_propagation(); cancelOrder(this.folder, v.version, "start", cx); })
+          .child("Cancel"))))
       .when(Boolean(runner), (el) => el.child(div().ml(INSET).mr(16).my(4).child(runner)))
-      .when(Boolean(note), (el) => el.child(h_flex().ml(INSET).mr(16).pb(4).gap(8).items_center()
+      .when(showNote, (el) => el.child(h_flex().ml(INSET).mr(16).pb(4).gap(8).items_center()
         .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(note.err ? t.blocked : note.waits ? t.muted : t.done).child(note.text))
         .when(Boolean(note.canCancel), (x) => x.child(h_flex().id(`roadmap-cancel-plan-${id}`).h(20).px(7).flex_none().items_center().rounded(5).cursor_pointer()
           .bg(GLASS).border(1).border_color(EDGE).text_color(t.foreground).hover((h) => h.bg(veil("1a")))
           .font_family("Plus Jakarta Sans").font_weight(600).text_size(10.5)
-          .tooltip("Stop waiting to send Plan to the shepherd")
-          .on_click((_e, cx) => { cx.stop_propagation(); cancelPlan(this.folder, v.version, cx); })
+          .tooltip("Stop waiting to send this order to the shepherd")
+          .on_click((_e, cx) => { cx.stop_propagation(); cancelOrder(this.folder, v.version, note.kind ?? "plan", cx); })
           .child("Cancel")))))
       .when(open, (el) => el.child(v_flex().ml(INSET).mr(8).pb(8)
         .when(Boolean(v.goal), (x) => x.child(div().px(0).pr(8).pt(2).pb(6).text_size(12.5).line_height("18px").text_color(t.dim).whitespace_normal().child(String(v.goal))))

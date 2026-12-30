@@ -4,6 +4,18 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
+### Added
+
+- You can now check for, install, and roll back Arcadery updates from the version label in the header or with `arcadery update`. Updates verify checksums before changing files, keep your settings, keys, and Herdr files untouched, and roll back automatically if an install fails.
+- When an in-progress Single-Harness or Multi-Harness version is paused with no active agent running, Roadmap and Delivery now show a Continue card naming the current stage and round so you can resume without starting over. On Single-Harness, Continue is disabled with a plain explanation when the active harness is not Claude Code or Antigravity.
+
+### Fixed
+
+- Pressing Start while you have unsent text in the shepherd's chat now shows a clear waiting message with a Cancel button in both Roadmap and Delivery, and plan, start, and recovery messages keep separate status tracking so they do not overwrite each other.
+- On Windows, sending messages to a shepherd no longer loses status updates when the status file is read while being replaced.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added
@@ -149,7 +161,8 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 - Codex is offered for reviews only. Builds and tests stay on the other agents, and the reason is shown if you try.
 - OpenCode in Barrage uses the local Qwen model on Splash. If Splash isn't running, Barrage says so before it starts.
 
-[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/josebeu/arcadery/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/josebeu/arcadery/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/josebeu/arcadery/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/josebeu/arcadery/releases/tag/v1.0.0

@@ -4,6 +4,7 @@
 //   mode: "setup-wizard" — First-run / Add Project shepherd onboarding wizard + Recommended Auto-map CTA
 //   mode: "automap"      — Recommended Auto-map screen-movement disclosure, live hardening loop progress, and Stop/Cancel rollback
 //   mode: "mode-labels"  — Rename delivery mode labels (single right-click edit OR all-3 Arcadery settings view)
+//   mode: "update"       — Self-update check, checksum-verified install, and rollback confirmation dialog
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { checking, closeOverlay, exec, home, notify, props, readTextFile, run, setShared, shared, theme } from "herdr";
@@ -73,6 +74,19 @@ export default class ArcaderyDialog extends View {
     this.modeInputs = {};
     this.modeLabels = { ...DEFAULT_MODES, ...(shared("mine.modeLabels") ?? {}) };
 
+    // Update state
+    const cachedUpd = shared("mine.update");
+    this.updateInfo = (cachedUpd && typeof cachedUpd === "object") ? { ...cachedUpd } : null;
+    if (p.latest || p.current || typeof p.updateAvailable === "boolean") {
+      this.updateInfo = {
+        ...(this.updateInfo ?? {}),
+        ...(p.current ? { current: p.current } : {}),
+        ...(p.latest ? { latest: p.latest } : {}),
+        ...(typeof p.updateAvailable === "boolean" ? { updateAvailable: p.updateAvailable } : {}),
+        ...(p.releaseUrl ? { releaseUrl: p.releaseUrl } : {}),
+      };
+    }
+
     if (!checking()) {
       setShared("mine.dialogOpen", true);
       setShared("mine.dialogId", this.overlay ?? null);
@@ -83,6 +97,7 @@ export default class ArcaderyDialog extends View {
     else if (this.mode === "setup-wizard") this.initSetupWizard(cx);
     else if (this.mode === "automap") this.initAutomap(cx);
     else if (this.mode === "mode-labels") this.initModeLabels(cx);
+    else if (this.mode === "update") this.initUpdate(cx);
   }
 
   async close() {
@@ -859,6 +874,132 @@ export default class ArcaderyDialog extends View {
     return this.shell(t, title, "Right-click any mode label in Arcadery to rename it anytime", body, footer);
   }
 
+  // --- Update
+
+  initUpdate(cx) {
+    if (checking() || this.updateInfo?.latest) return;
+    this.checkUpdates(cx);
+  }
+
+  checkUpdates(cx) {
+    if (this.loading || this.saving) return;
+    this.loading = true;
+    this.error = null;
+    this.notice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await exec(helper(), ["update", "--check", "--json"]).catch((e) => ({ code: 1, stderr: String(e), stdout: "" }));
+      this.loading = false;
+      if (r.code) {
+        this.error = (r.stderr || r.stdout || "Could not check for updates.").replace(/^arcadery: /, "").trim();
+        cx.notify();
+        return;
+      }
+      try {
+        const info = JSON.parse(r.stdout);
+        this.updateInfo = info;
+        setShared("mine.update", info);
+        if (info.updateAvailable) this.notice = `Update ${info.latest} is available.`;
+        else this.notice = info.current === "dev" ? `Development build (latest release: ${info.latest}).` : `You are up to date (${info.current}).`;
+      } catch {
+        this.error = "Invalid update metadata received.";
+      }
+      cx.notify();
+    });
+  }
+
+  installUpdate(cx) {
+    const target = this.updateInfo?.latest;
+    if (!target || this.saving || this.loading) return;
+    this.saving = true;
+    this.error = null;
+    this.notice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await exec(helper(), ["update", "--version", target, "--json"]).catch((e) => ({ code: 1, stderr: String(e), stdout: "" }));
+      this.saving = false;
+      if (r.code) {
+        this.error = (r.stderr || r.stdout || "Update failed.").replace(/^arcadery: /, "").trim();
+        cx.notify();
+        return;
+      }
+      try {
+        const res = JSON.parse(r.stdout);
+        setShared("mine.version", res.version);
+        const nextInfo = { ...(this.updateInfo ?? {}), current: res.version, latest: res.version, updateAvailable: false };
+        this.updateInfo = nextInfo;
+        setShared("mine.update", nextInfo);
+        this.notice = `Installed ${res.version} (backup: ${res.backupSlot}). Restart Arcadery to load updated panels.`;
+      } catch {
+        this.notice = `Installed ${target}. Restart Arcadery to load updated panels.`;
+      }
+      cx.notify();
+    });
+  }
+
+  rollbackUpdate(cx) {
+    if (this.saving || this.loading) return;
+    this.saving = true;
+    this.error = null;
+    this.notice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await exec(helper(), ["update", "--rollback", "--json"]).catch((e) => ({ code: 1, stderr: String(e), stdout: "" }));
+      this.saving = false;
+      if (r.code) {
+        this.error = (r.stderr || r.stdout || "Rollback failed.").replace(/^arcadery: /, "").trim();
+        cx.notify();
+        return;
+      }
+      try {
+        const res = JSON.parse(r.stdout);
+        setShared("mine.version", res.restoredVersion);
+        this.updateInfo = { ...(this.updateInfo ?? {}), current: res.restoredVersion };
+        this.notice = `Rolled back to ${res.restoredVersion} (${res.restoredFiles} restored, ${res.removedFiles} removed).`;
+      } catch {
+        this.notice = "Rollback complete.";
+      }
+      cx.notify();
+    });
+  }
+
+  renderUpdate(t) {
+    const info = this.updateInfo ?? {};
+    const cur = info.current || shared("mine.version") || "dev";
+    const latest = info.latest || "";
+    const available = Boolean(info.updateAvailable && latest);
+    const installLabel = latest ? `Install ${latest}` : "Install";
+    const statusText = this.loading
+      ? "Checking GitHub Releases…"
+      : available
+        ? `A newer release (${latest}) is available.`
+        : latest
+          ? (cur === "dev" ? `Running development build; latest published release is ${latest}.` : `Up to date on ${cur}.`)
+          : "Click Check for updates to query the latest published release.";
+
+    const body = v_flex().w_full().gap(12)
+      .child(div().text_size(12.5).line_height("18px").text_color(t.muted).whitespace_normal().child(statusText))
+      .child(v_flex().w_full().p(12).gap(8).rounded(8).bg(GLASS).border(1).border_color(LINE)
+        .child(h_flex().w_full().gap(8).items_center()
+          .child(mono("Current version", 11).w(120).flex_none().text_color(t.dim))
+          .child(mono(cur, 11.5).text_color(t.foreground)))
+        .child(h_flex().w_full().gap(8).items_center()
+          .child(mono("Target version", 11).w(120).flex_none().text_color(t.dim))
+          .child(mono(latest || "—", 11.5).text_color(available ? t.accent : t.foreground))
+          .when(available, (el) => el.child(badge(t, "Update available", t.accent)))))
+      .child(div().text_size(11.5).line_height("16px").text_color(t.dim).whitespace_normal()
+        .child("Verifies SHA-256 against SHA256SUMS.txt, preserves personal data and settings, and snapshots a timestamped backup for rollback."));
+
+    const footer = h_flex().w_full().gap(8).items_center()
+      .child(button(t, "upd-check", this.loading ? "Checking…" : "Check for updates", (cx) => this.checkUpdates(cx), { off: this.loading || this.saving }))
+      .child(button(t, "upd-rollback", "Rollback", (cx) => this.rollbackUpdate(cx), { off: this.loading || this.saving }))
+      .child(div().flex_1())
+      .child(button(t, "upd-cancel", "Cancel", () => this.dismiss(), { off: this.saving }))
+      .child(button(t, "upd-install", this.saving ? "Working…" : installLabel, (cx) => this.installUpdate(cx), { strong: true, off: !latest || this.loading || this.saving }));
+
+    return this.shell(t, "Arcadery Updates", "Checksum-verified self-update with atomic rollback", body, footer);
+  }
+
   render(cx) {
     const t = theme();
     tune(t);
@@ -867,6 +1008,7 @@ export default class ArcaderyDialog extends View {
       case "setup-wizard": return this.renderSetupWizard(t);
       case "automap": return this.renderAutomap(t);
       case "mode-labels": return this.renderModeLabels(t);
+      case "update": return this.renderUpdate(t);
       default: return this.renderStepConfig(t, cx);
     }
   }
