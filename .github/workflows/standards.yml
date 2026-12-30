@@ -1,0 +1,79 @@
+name: Standards
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Each push to main keeps its own run: cancelling one would leave its commits unchecked.
+concurrency:
+  group: standards-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  standard:
+    # The README's badges read these check runs by name.
+    name: ${{ matrix.standard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - standard: Semantic Versioning
+            tests: TestSemanticVersioning
+          - standard: Keep a Changelog
+            tests: TestKeepAChangelog
+          - standard: WCAG contrast
+            tests: TestWCAGContrastThemes TestLightThemesRead
+          - standard: Reproducible build
+            tests: TestReproducibleBuild
+            goflags: -a # both builds compile everything, instead of reading the build cache
+          - standard: Agent Skills
+            tests: TestAgentSkills
+          - standard: Contributor Covenant
+            tests: TestContributorCovenant
+          - standard: RFC 2119 and 8174
+            tests: TestReadyStandards
+          - standard: Developer Certificate of Origin
+            tests: TestDeveloperCertificateOfOrigin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every tag and commit, for SemVer and sign-offs
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: mine/go.mod
+          cache: false
+
+      - name: Check
+        shell: bash
+        env:
+          TESTS: ${{ matrix.tests }}
+          GOFLAGS: ${{ matrix.goflags }}
+          ARCADERY_TAGS_REQUIRED: "1"
+          ARCADERY_DCO_RANGE: >-
+            ${{ github.event_name == 'pull_request'
+            && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha)
+            || format('{0}..{1}', github.event.before, github.sha) }}
+        run: |
+          read -ra tests <<<"$TESTS"
+          pattern="^($(IFS='|'; echo "${tests[*]}"))\$"
+          status=0
+          out="$(go test -C mine -count=1 -v -run "$pattern" . 2>&1)" || status=$?
+          printf '%s\n' "$out"
+          # "go test -run" passes when nothing matched, and a skipped test proves nothing.
+          for t in "${tests[@]}"; do
+            if ! grep -q -- "^--- PASS: $t " <<<"$out"; then
+              echo "::error::$t did not pass"
+              status=1
+            fi
+          done
+          exit "$status"

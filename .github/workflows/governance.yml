@@ -1,4 +1,4 @@
-name: Governance, DCO & CLA
+name: Governance & CLA
 
 on:
   pull_request:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   governance:
-    name: Governance, Notices, DCO & CLA
+    name: Governance, Notices & CLA
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,7 +25,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify required legal, governance, and attribution files
@@ -90,7 +89,8 @@ jobs:
           print("Verified all governance files, Apache-2.0 §4(b) headers, and THIRD-PARTY-NOTICES.txt attributions.")
           PY
 
-      - name: Verify PR DCO Signed-off-by trailers and verbatim CLA confirmation
+      # Sign-offs (DCO) are checked by standards.yml.
+      - name: Verify the PR author's verbatim CLA confirmation
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,14 +100,12 @@ jobs:
           python3 - <<'PY'
           import json
           import os
-          import re
           import subprocess
           import sys
 
           repo = os.environ["REPO"]
           pr_num = os.environ["PR_NUMBER"]
           cla_phrase = "I have read and agree to the Arcadery Contributor License Agreement (CLA.md)."
-          dco_re = re.compile(r"(?m)^Signed-off-by:\s+\S.+\s+<[^<>\s@]+@[^<>\s@]+>\s*$")
 
           def gh_json(endpoint, paginate=False):
               cmd = ["gh", "api", endpoint]
@@ -128,18 +126,9 @@ jobs:
           pr = gh_json(f"repos/{repo}/pulls/{pr_num}")
           author = (pr.get("user") or {}).get("login", "")
           body = pr.get("body") or ""
-          commits = gh_json(f"repos/{repo}/pulls/{pr_num}/commits", paginate=True)
           comments = gh_json(f"repos/{repo}/issues/{pr_num}/comments", paginate=True)
 
           errors = []
-          if not commits:
-              errors.append("PR has no commits to verify for DCO")
-          for c in commits:
-              sha = c.get("sha", "")[:12]
-              msg = (c.get("commit") or {}).get("message", "")
-              if not dco_re.search(msg):
-                  errors.append(f"commit {sha}: missing DCO trailer 'Signed-off-by: Name <email>'")
-
           cla_ok = cla_phrase in body
           if not cla_ok:
               for cm in comments:
@@ -155,5 +144,5 @@ jobs:
               for e in errors:
                   print(e, file=sys.stderr)
               sys.exit(1)
-          print(f"Verified DCO on {len(commits)} commit(s) and verbatim CLA acceptance by @{author}.")
+          print(f"Verified verbatim CLA acceptance by @{author}.")
           PY

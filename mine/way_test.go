@@ -1079,6 +1079,9 @@ func TestSoloOnAntigravity(t *testing.T) {
 
 	writeAgy(agyAda, "", time.Now(), "gemini-helium-medium", "", "hi")
 	s.must("stage", "1.1.0", "build", "--way", "solo")
+	// A step counts what its session used from the step's start, which the roadmap keeps to the
+	// second. The transcript is written after each stage starts, so it is never in the second before it.
+	writeAgy(agyAda, "", time.Now(), "gemini-helium-medium", "", "hi")
 	if got := s.version().text("way"); got != soloWay {
 		t.Fatalf("way: %q", got)
 	}
@@ -1105,6 +1108,7 @@ func TestSoloOnAntigravity(t *testing.T) {
 		t.Errorf("review by: %s", got.bytes())
 	}
 	s.must("stage", "1.1.0", "test", "--commit", okCommit)
+	writeAgy(agyAda, "", time.Now(), "gemini-helium-medium", "", "hi")
 	s.must(workedArgs(agyAda, "test-as-user", "--verdict", "PASS "+okCommit)...)
 	s.must("stage", "1.1.0", "ship", "--commit", okCommit)
 }

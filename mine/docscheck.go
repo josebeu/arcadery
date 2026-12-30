@@ -53,6 +53,7 @@ var (
 	headingPat         = regexp.MustCompile(`^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$`)
 	inlineCodePat      = regexp.MustCompile("`[^`]*`")
 	nativeGHBadgePat   = regexp.MustCompile(`^https://github\.com/josebeu/arcadery/actions/workflows/[a-z0-9][a-z0-9._-]*\.yml/badge\.svg(\?.*)?$`)
+	shieldsBadgePat    = regexp.MustCompile(`^https://img\.shields\.io/github/(?:actions/workflow/status|check-runs|go-mod/go-version|v/release)/josebeu/arcadery(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*(?:\?[^#]*)?$`)
 	slugStripPat       = regexp.MustCompile(`[^a-z0-9 -]`)
 	htmlTagStripPat    = regexp.MustCompile(`<[^>]+>`)
 	mdLinkTextStripPat = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
@@ -284,7 +285,7 @@ func checkMarkdownRefs(root, absFile, relFile string, data []byte, getAnchors fu
 			return
 		}
 		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-			if isImage && !nativeGHBadgePat.MatchString(target) {
+			if isImage && !nativeGHBadgePat.MatchString(target) && !shieldsBadgePat.MatchString(target) {
 				issues = append(issues, fmt.Sprintf("%s:%d: external image URL not allowed: %s", relFile, lineNo, target))
 			}
 			return

@@ -186,6 +186,36 @@ func TestDocsCheckFixtures(t *testing.T) {
 		}
 	})
 
+	t.Run("shields.io is allowed for this repository's GitHub badges only", func(t *testing.T) {
+		const base = "https://img.shields.io/github/"
+		for url, allowed := range map[string]bool{
+			base + "check-runs/josebeu/arcadery/main?nameFilter=Agent%20Skills&label=Agent%20Skills": true,
+			base + "actions/workflow/status/josebeu/arcadery/ci.yml?branch=main":                     true,
+			base + "v/release/josebeu/arcadery":                                                      true,
+			base + "go-mod/go-version/josebeu/arcadery?filename=mine%2Fgo.mod":                       true,
+			base + "check-runs/someone/arcadery/main":                                                false,
+			base + "check-runs/josebeu/arcadery-other/main":                                          false,
+			base + "check-runs/someone/else/josebeu/arcadery":                                        false,
+			base + "check-runs/josebeu/arcadery/../../someone/else":                                  false,
+			"https://img.shields.io/badge/build-passing-green":                                       false,
+			"https://img.shields.io/endpoint?url=https://github.com/josebeu/arcadery":                false,
+			"http://img.shields.io/github/v/release/josebeu/arcadery":                                false,
+			"https://img.shields.io.example.com/github/v/release/josebeu/arcadery":                   false,
+		} {
+			dir := makeValidDocsFixture(t)
+			if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# A\n\n<img src=\""+url+"\" alt=\"b\">\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			issues, err := checkDocs(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (len(issues) == 0) != allowed {
+				t.Errorf("%s: allowed = %v, want %v %v", url, len(issues) == 0, allowed, issues)
+			}
+		}
+	})
+
 	t.Run("missing canonical docs file fails", func(t *testing.T) {
 		dir := makeValidDocsFixture(t)
 		if err := os.Remove(filepath.Join(dir, "docs", "media", "readme", "hero-dark.svg")); err != nil {

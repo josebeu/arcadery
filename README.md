@@ -23,16 +23,34 @@ Designed for structured software and AI engineering: SDLC-native, spec-driven, h
   <a href="#license"><strong>License</strong></a>
 </p>
 
-<p>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/ci.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/privacy.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/privacy.yml/badge.svg?branch=main" alt="Privacy &amp; Secrets"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/codeql.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL &amp; govulncheck"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/license.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/license.yml/badge.svg?branch=main" alt="License &amp; REUSE"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/scorecard.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/scorecard.yml/badge.svg?branch=main" alt="OpenSSF Scorecard"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/workflow-lint.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/workflow-lint.yml/badge.svg?branch=main" alt="Workflow Security Lint"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/governance.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/governance.yml/badge.svg?branch=main" alt="Governance, DCO &amp; CLA"></a>
-  <a href="https://github.com/josebeu/arcadery/actions/workflows/docs.yml"><img src="https://github.com/josebeu/arcadery/actions/workflows/docs.yml/badge.svg?branch=main" alt="Docs Validation"></a>
-</p>
+<table>
+  <tr>
+    <td align="center" valign="bottom" width="25%"><b>SemVer</b><br><sub>2.0.0</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Semantic%20Versioning&amp;label=&amp;style=flat" alt="Semantic Versioning 2.0.0: CHANGELOG headings and version tags"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Keep a Changelog</b><br><sub>1.1.0</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Keep%20a%20Changelog&amp;label=&amp;style=flat" alt="Keep a Changelog 1.1.0: the structure of CHANGELOG.md"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>RFC 2119 / 8174</b><br><sub>spec gate</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=RFC%202119%20and%208174&amp;label=&amp;style=flat" alt="RFC 2119 and 8174: the helper refuses a spec without uppercase requirement words"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Agent Skills</b><br><sub>frontmatter</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Agent%20Skills&amp;label=&amp;style=flat" alt="Agent Skills: SKILL.md frontmatter fields"></a></td>
+  </tr>
+  <tr>
+    <td align="center" valign="bottom" width="25%"><b>REUSE</b><br><sub>3.3</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/license.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=REUSE%20%26%20Dependency%20Allowlist&amp;label=&amp;style=flat" alt="REUSE 3.3: license and copyright information, and the dependency allowlist"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>DCO</b><br><sub>1.1 sign-off</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Developer%20Certificate%20of%20Origin&amp;label=&amp;style=flat" alt="Developer Certificate of Origin 1.1: sign-off lines on new commits"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Contributor Covenant</b><br><sub>2.1</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Contributor%20Covenant&amp;label=&amp;style=flat" alt="Contributor Covenant 2.1: the code of conduct and its reporting address"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>WCAG</b><br><sub>2.1 theme contrast</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=WCAG%20contrast&amp;label=&amp;style=flat" alt="WCAG contrast ratios of the text and state colors in the shipped themes"></a></td>
+  </tr>
+  <tr>
+    <td align="center" valign="bottom" width="25%"><b>CodeQL</b><br><sub>and govulncheck</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/codeql.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/josebeu/arcadery/codeql.yml?branch=main&amp;label=&amp;style=flat" alt="CodeQL analysis of Go and JavaScript, and govulncheck"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Gitleaks</b><br><sub>secret scan</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/privacy.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=check-clean%20%26%20Gitleaks&amp;label=&amp;style=flat" alt="Gitleaks secret scan and the private-path check"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>GitHub Actions</b><br><sub>pinned by SHA</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/workflow-lint.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=actionlint%2C%20zizmor%20%26%20SHA-Pinning%20Audit&amp;label=&amp;style=flat" alt="GitHub Actions pinned by commit SHA, linted with actionlint and zizmor"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Reproducible</b><br><sub>Go binary</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/standards.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Reproducible%20build&amp;label=&amp;style=flat" alt="Reproducible build: the Go binary built twice on one machine is identical"></a></td>
+  </tr>
+  <tr>
+    <td align="center" valign="bottom" width="25%"><b>Linux</b><br><sub>tests and build</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Go%20(ubuntu-latest)&amp;label=&amp;style=flat" alt="Go vet, tests and build on Linux"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>macOS</b><br><sub>tests and build</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Go%20(macos-latest)&amp;label=&amp;style=flat" alt="Go vet, tests and build on macOS"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Windows</b><br><sub>tests and build</sub><br><a href="https://github.com/josebeu/arcadery/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/check-runs/josebeu/arcadery/main?nameFilter=Go%20(windows-latest)&amp;label=&amp;style=flat" alt="Go vet, tests and build on Windows"></a></td>
+    <td align="center" valign="bottom" width="25%"><b>Release</b><br><sub>latest version</sub><br><a href="https://github.com/josebeu/arcadery/releases/latest"><img src="https://img.shields.io/github/v/release/josebeu/arcadery?label=&amp;style=flat" alt="Latest published release"></a></td>
+  </tr>
+</table>
+
+<p><sub>Live results of the checks on <code>main</code>.<br><a href="docs/manual/standards-and-sources.md#badges">What each one covers</a></sub></p>
 
 </div>
 
@@ -182,27 +200,24 @@ Switch anytime from the sidebar **Theme** button. Light themes are intentionally
 
 ## Standards, Resources &amp; References
 
-Arcadery enforces core engineering standards in its native Go helper (**v1.0+**) and automated GitHub Actions CI, security, compliance, and provenance gates (**v1.2.0+**, zero external accounts). Full detail: [docs/manual/standards-and-sources.md](docs/manual/standards-and-sources.md).
+What the Go helper enforces, and what CI checks. Scope and limits of each: [docs/manual/standards-and-sources.md](docs/manual/standards-and-sources.md).
 
-### Standards &amp; RFCs Matched Today (v1.0+)
+### In the Go helper
 
-- [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119) &amp; [RFC 8174](https://datatracker.ietf.org/doc/html/rfc8174) — Mandatory uppercase requirement keywords (`MUST`, `MUST NOT`, `SHOULD`, `MAY`) enforced by `arcadery roadmap ready`.
-- [Gherkin / Given-When-Then (BDD)](https://cucumber.io/docs/gherkin/reference/) — Mandatory uppercase `GIVEN`, `WHEN`, and `THEN` verifiable acceptance scenarios plus `Definition of Done` on every ready spec.
-- [Semantic Versioning 2.0.0](https://semver.org/) — Version ordering and tag gating (`vX.Y.Z`), alongside opt-in Jira Epic/Story (`story/<KEY>`) workflows.
-- [RFC 3339](https://datatracker.ietf.org/doc/html/rfc3339) — Strict UTC timestamps across stage history, planning marks, Ask records, and runner state.
-- [Keep a Changelog](https://keepachangelog.com/) — Human-readable `CHANGELOG.md` headings verified before closing SemVer releases.
-- [WCAG 2.1 Contrast Guidelines](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html) — Verified contrast targets (`7:1` body/muted, `5:1` accents, `4.5:1` light-theme terminal `minimum_contrast`, `3:1` control edges via `TestLightThemesRead`).
-- [SPDX License Identifiers](https://spdx.org/licenses/) ([Elastic-2.0](https://spdx.org/licenses/Elastic-2.0.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html), [OFL-1.1](https://spdx.org/licenses/OFL-1.1.html)) — Machine-readable license files, `REUSE.toml`, `THIRD-PARTY-NOTICES.txt`, `CLA.md`, `TRADEMARKS.md`, and Apache-2.0 §4(b) modification notices verified by `TestCleanExportAndCheck`.
-- [Agent Skills Open Format](https://agentskills.io/) — Portable `SKILL.md` skills synced across harnesses without modifying original user or company skill files.
+- [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119) & [RFC 8174](https://datatracker.ietf.org/doc/html/rfc8174) — `arcadery roadmap ready` refuses a spec without uppercase requirement words (`MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`).
+- [Given-When-Then](https://cucumber.io/docs/gherkin/reference/) — a ready spec needs uppercase `GIVEN`, `WHEN` and `THEN` in its proof, plus a `Definition of Done`. It does not parse Gherkin syntax.
+- [Semantic Versioning 2.0.0](https://semver.org/) — version order and `vX.Y.Z` tags before a version closes; Jira Epic/Story (`story/<KEY>`) is opt-in.
+- [RFC 3339](https://datatracker.ietf.org/doc/html/rfc3339) — UTC timestamps in roadmaps, Ask records and runner state.
+- [Keep a Changelog](https://keepachangelog.com/) — a version closes only with its heading in the project's `CHANGELOG.md`.
+- [Agent Skills](https://agentskills.io/) — portable `SKILL.md` skills synced across harnesses without modifying original user or company skill files.
 
-### Active CI, Security, Compliance &amp; Provenance Gates (v1.2.0+)
+### In CI
 
-- [REUSE Specification](https://reuse.software/spec/) — Automated SPDX license and copyright linting (`license.yml`, `REUSE.toml`, `LICENSES/OFL-1.1.txt`) plus Go stdlib-only and bundled font checks.
-- [Developer Certificate of Origin (DCO)](https://developercertificate.org/) — Repo-local `Signed-off-by` trailer, verbatim `CLA.md` PR verification, and legal/notice checks (`governance.yml`).
-- [OpenSSF Scorecard](https://scorecard.dev/) — GitHub-local SARIF analysis (`scorecard.yml`, `publish_results: false`) paired with `actionlint`, `zizmor`, and 40-hex SHA-pinning enforcement (`workflow-lint.yml`) plus Dependabot 7-day cooldown (`.github/dependabot.yml`).
-- [GitHub CodeQL](https://codeql.github.com/), [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), and [Gitleaks](https://github.com/gitleaks/gitleaks) — Static analysis (`go` + `javascript-typescript`), Go symbol-level vulnerability SARIF (`codeql.yml`), and secret/privacy scanning (`privacy.yml`, `.gitleaks.toml`).
-- [CycloneDX SBOM](https://cyclonedx.org/), [OpenVEX](https://openvex.dev/), [EU Cyber Resilience Act (CRA)](https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act), and [GitHub Artifact Attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) — Bit-for-bit reproducible Go builds (`-trimpath`, `-buildvcs=false`, `-buildid=`, `CGO_ENABLED=0`), `security/openvex.json`, `SHA256SUMS.txt`, CycloneDX 1.5 SBOMs, and native provenance attestations (`release.yml`).
-- **Cross-Platform CI &amp; Documentation Validation** — 3-OS Go matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`) + JS/JSON mod validation (`ci.yml`) and deterministic docs/link/media validation (`arcadery docs-check`, `docs.yml`).
+- **Standards** (`standards.yml`) — one job each for SemVer, [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), theme contrast ([WCAG 2.1](https://www.w3.org/TR/WCAG21/) ratios), a reproducible Go binary, `SKILL.md` frontmatter, [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/), the RFC 2119/8174 spec gate and [DCO 1.1](https://developercertificate.org/) sign-offs.
+- **Licensing** — [REUSE](https://reuse.software/spec/) / [SPDX](https://spdx.org/licenses/) lint and a Go stdlib-only check (`license.yml`); legal files, attribution notices and the pull request's `CLA.md` confirmation (`governance.yml`).
+- **Security** — [CodeQL](https://codeql.github.com/) and [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) (`codeql.yml`), [Gitleaks](https://github.com/gitleaks/gitleaks) (`privacy.yml`), SHA-pinned actions with `actionlint` and `zizmor` (`workflow-lint.yml`), and [OpenSSF Scorecard](https://scorecard.dev/), kept in the repository's code scanning with no published score (`scorecard.yml`).
+- **Releases** (`release.yml`) — Go binaries built to be reproducible, `SHA256SUMS.txt`, a [CycloneDX](https://cyclonedx.org/) 1.5 SBOM and [GitHub artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations). The attached [OpenVEX](https://openvex.dev/) file is a placeholder that assesses no vulnerability.
+- **Build and docs** — Go on Linux, macOS and Windows plus mod and JSON validation (`ci.yml`), and docs links and media (`docs.yml`).
 
 ### Research, Decisions &amp; Inspiration
 
