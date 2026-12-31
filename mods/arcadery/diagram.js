@@ -130,6 +130,7 @@ const HARNESS = { claude: ["Claude Code", "icons/claude.svg"], agy: ["Antigravit
 const STEP_HARNESSES = { build: ["default", "claude", "agy", "grok", "opencode"], review: ["default", "claude", "agy", "codex", "grok", "opencode"], test: ["default", "claude", "agy"] };
 let runsOn = "claude";
 let savedMode = null;
+let savedDynamic = false;
 const readOn = (cx) => readTextFile(`${appHome()}/mine/on`).then((x) => {
   const next = x.trim() || "claude";
   if (next !== runsOn) { runsOn = next; cx?.notify(); }
@@ -140,6 +141,12 @@ const readMode = (cx) => readTextFile(`${appHome()}/mine/mode`).then((x) => {
   if (next !== savedMode) { savedMode = next; cx?.notify(); }
 }).catch(() => {
   if (savedMode !== null) { savedMode = null; cx?.notify(); }
+});
+const readDynamic = (cx) => readTextFile(`${appHome()}/mine/dynamic-workflows`).then((x) => {
+  const next = x.trim() === "on";
+  if (next !== savedDynamic) { savedDynamic = next; cx?.notify(); }
+}).catch(() => {
+  if (savedDynamic !== false) { savedDynamic = false; cx?.notify(); }
 });
 const normHarness = (h) => ({ "claude-code": "claude", claude: "claude", antigravity: "agy", agy: "agy", codex: "codex", grok: "grok", opencode: "opencode" }[h] ?? h ?? null);
 const harnessFor = (step, map) => {
@@ -168,11 +175,13 @@ export default class Diagram {
     this.lastDlgAt = 0;
     this.starting = new StartBox();
     this.runner = new RunnerControls();
+    this.togglingDynamic = false;
     if (!checking()) {
       readOn(cx);
       readMode(cx);
+      readDynamic(cx);
       cx.timer.every(5_000, (cx) => {
-        if (window()?.visible && roadmapShown() === (this.forPan ? "pan" : "lead")) { readOn(cx); readMode(cx); this.read(cx); }
+        if (window()?.visible && roadmapShown() === (this.forPan ? "pan" : "lead")) { readOn(cx); readMode(cx); readDynamic(cx); this.read(cx); }
       });
     }
   }
@@ -634,7 +643,8 @@ export default class Diagram {
     const activeHarness = normHarness(harness) ?? normHarness(runsOn);
     const activeHarnessInfo = HARNESS[activeHarness] ?? null;
     const noSolo = Boolean(activeHarness) && activeHarness !== "claude" && activeHarness !== "agy";
-    if (!checking()) { readOn(cx); readMode(cx); }
+    const isClaude = activeHarness === "claude";
+    if (!checking()) { readOn(cx); readMode(cx); readDynamic(cx); }
 
     const pillDot = (item) => item.stage?.at ? (item.stage.waiting ? t.blocked : t.working)
       : item.status === "current" ? t.accent
@@ -665,6 +675,22 @@ export default class Diagram {
         : isShipped ? `Shipped · ${v.version}`
         : way ? "Your mode · next start"
         : "Unset";
+      const showDynamicBadge = (Boolean(st) || isShipped)
+        ? v.dynamicWorkflows === true
+        : (isFuture && savedDynamic && isClaude && (savedMode === "solo" || savedMode === null));
+      const dynamicTip = "Started with dynamic workflows allowed, not that one ran.";
+      const toggleDynamic = (cx) => {
+        if (this.togglingDynamic) return;
+        const next = savedDynamic ? "off" : "on";
+        this.togglingDynamic = true;
+        cx.notify();
+        cx.spawn(async (cx) => {
+          const r = await exec(helper(), ["dynamic", next]).catch((e) => ({ code: 1, stderr: String(e) }));
+          this.togglingDynamic = false;
+          if (!r.code) savedDynamic = next === "on";
+          cx.notify();
+        });
+      };
 
       return h_flex().id("diag-mode-banner").w_full().rounded(10).overflow_hidden().bg(GLASS_STRONG).border(1).border_color(tone + "66")
         .child(div().w(4).self_stretch().flex_none().bg(tone))
@@ -676,8 +702,14 @@ export default class Diagram {
                 .child(display(title, 22).flex_none().text_color(unsupported ? t.blocked : t.foreground)))
               .when(Boolean(way), (el) => el.child(infoIcon(t, "diag-mode-info", modeHelp(way))))
               .child(mono(tag, 11).flex_none().px(7).py(2).rounded(5).bg(tone + "24").text_color(tone))
+              .when(showDynamicBadge, (el) => el.child(mono("Dynamic workflows", 11).id("diag-dynamic-badge").flex_none().px(7).py(2).rounded(5)
+                .bg(t.accent + "24").text_color(t.accent).tooltip(dynamicTip)))
               .when(Boolean(st?.takeover), (el) => el.child(mono(`Took over from ${barName}`, 11).flex_none().px(7).py(2).rounded(5).bg(t.accent + "24").text_color(t.accent)))
               .when(unsupported, (el) => el.child(mono(`Unavailable on ${activeHarnessInfo?.[0] ?? activeHarness}`, 11).flex_none().px(7).py(2).rounded(5).bg(t.blocked + "24").text_color(t.blocked))))
+            .when(isClaude, (el) => el.child(button(t, "diag-dynamic-toggle", savedDynamic ? "Dynamic workflows: On" : "Dynamic workflows: Off", toggleDynamic, {
+              off: this.togglingDynamic,
+              tip: "Single-Harness only. Applies to Claude Code sessions started or resumed from then on.",
+            })))
             .child(button(t, "diag-rename-modes", "Mode names", () => this.openModes(), { tip: "Rename Pipeline, Multi-Harness, and Single-Harness display labels" }))
             .when(way === "solo" && Boolean(activeHarnessInfo), (el) => el.child(h_flex().gap(6).items_center().flex_none().px(8).py(3).rounded(6).bg(GLASS).border(1).border_color(LINE)
               .child(svg(activeHarnessInfo[1]).size(14).flex_none().text_color(unsupported ? t.blocked : t.foreground))

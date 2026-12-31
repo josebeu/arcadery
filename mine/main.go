@@ -89,6 +89,8 @@ func main() {
 		err = on(os.Args[2:])
 	case "mode":
 		err = mode(os.Args[2:])
+	case "dynamic":
+		err = dynamicCmd(os.Args[2:])
 	case "ask":
 		err = askRun(os.Args[2:])
 	case "answer":
@@ -156,7 +158,7 @@ func main() {
 	case "disconnect":
 		err = disconnect()
 	default:
-		err = fmt.Errorf("usage: arcadery claude | agy | codex | grok | elsewhere | prompts | pan | lead | on | mode | ask | answer | paint | roadmap | steps | init | setup-status | automap-run | automap-cancel | workflow | flow | preview | version | update | export-clean | check-clean | docs-check | open | list-leads | list-asks | connect | disconnect")
+		err = fmt.Errorf("usage: arcadery claude | agy | codex | grok | elsewhere | prompts | pan | lead | on | mode | dynamic | ask | answer | paint | roadmap | steps | init | setup-status | automap-run | automap-cancel | workflow | flow | preview | version | update | export-clean | check-clean | docs-check | open | list-leads | list-asks | connect | disconnect")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "arcadery:", err)

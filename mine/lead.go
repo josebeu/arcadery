@@ -88,9 +88,8 @@ func leadArgs(l lead, id string, resume bool, home, prompt string) ([]string, er
 	if cfg.Effort != "" {
 		args = append(args, "--effort", cfg.Effort)
 	}
-	if cfg.KeepPlugins == nil || !*cfg.KeepPlugins {
-		args = append(args, sitterSettings()...)
-	}
+	keep := cfg.KeepPlugins != nil && *cfg.KeepPlugins
+	args = append(args, sitterSettings(keep)...)
 	return append(args, mcp...), nil
 }
 

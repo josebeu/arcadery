@@ -181,6 +181,11 @@ func (w *workflow) handOver(broke failure) error {
 		}
 		v.set("takeover", o)
 		v.set("way", soloWay)
+		if allowDynamicWorkflow(w.folder) {
+			v.set(dynamicWorkflowsField, true)
+		} else {
+			v.drop(dynamicWorkflowsField)
+		}
 		return true, nil
 	})
 	if errors.Is(err, errMoved) {
@@ -390,6 +395,9 @@ func takeover(r *object, name string, now time.Time) (say string, changed bool, 
 	}
 	if found := o.text("findings"); found != "" {
 		fmt.Fprintf(&b, "Findings of this round:\n%s\n", found)
+	}
+	if dw, ok := v.get(dynamicWorkflowsField).(bool); ok && dw {
+		fmt.Fprintf(&b, "%s\n", dynamicWorkflowAllowLine)
 	}
 	return strings.TrimRight(b.String(), "\n"), since == "", nil
 }

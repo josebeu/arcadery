@@ -503,6 +503,7 @@ func (w *workflow) prepare() error {
 	if p.at != "" && v.text("way") != barrageWay {
 		if err := w.change(func(_, v *object) (bool, error) {
 			v.set("way", barrageWay)
+			v.drop(dynamicWorkflowsField)
 			return true, nil
 		}); err != nil {
 			return err
@@ -877,6 +878,7 @@ func (w *workflow) step(p place, to, commit, why string) error {
 		_, err := stage(r, w.version, to, commit, why, false, w.desk.now(), func(from, to time.Time) tokenCount { return stepTokens(w.folder, from, to) })
 		if to != "plan" {
 			v.set("way", barrageWay)
+			v.drop(dynamicWorkflowsField)
 		}
 		return true, err
 	}); err != nil {

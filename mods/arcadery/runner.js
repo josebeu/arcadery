@@ -124,6 +124,7 @@ export class StartBox {
   asking = null;  // the same, until the mode has been read
   mode = null;    // the way that is set, null when none is
   on = null;      // fallback harness from mine/on when no live shepherd is detected
+  dynamic = false; // whether mine/dynamic-workflows is on
   setting = false;
   wrong = null;   // why the mode couldn't be set
   hovered = false;
@@ -131,13 +132,15 @@ export class StartBox {
   ask(version, cx) {
     this.asking = version;
     cx.spawn(async (cx) => {
-      const [rawWay, rawOn] = await Promise.all([
+      const [rawWay, rawOn, rawDyn] = await Promise.all([
         readTextFile(`${appHome()}/mine/mode`).catch(() => null),
         readTextFile(`${appHome()}/mine/on`).catch(() => null),
+        readTextFile(`${appHome()}/mine/dynamic-workflows`).catch(() => null),
       ]);
       const way = (rawWay ?? "").trim(); // null: no mode was ever set
       this.mode = WAYS[way] ? way : null;
       this.on = normHarness((rawOn ?? "").trim() || null);
+      this.dynamic = (rawDyn ?? "").trim() === "on";
       if (this.asking === version) this.show(version, cx); // not when it was closed meanwhile
     });
   }
@@ -201,6 +204,8 @@ export class StartBox {
             .child(infoIcon(t, `${key}-${way}-info`, modeHelp(way)))
             .when(way === mode, (el) => el.child(mono("Your mode", 10.5).flex_none().px(5).py(1).rounded(4)
               .bg((unsupported ? t.muted : t.accent) + "26").text_color(unsupported ? t.muted : t.accent)))
+            .when(way === "solo" && this.dynamic && active === "claude" && (mode === "solo" || mode === null), (el) => el.child(mono("Dynamic workflows", 10.5).flex_none().px(5).py(1).rounded(4)
+              .bg(t.accent + "24").text_color(t.accent).tooltip("Started with dynamic workflows allowed, not that one ran.")))
             .when(unsupported, (el) => el.child(mono(`Unavailable on ${harnessName}`, 10.5).flex_none().px(5).py(1).rounded(4)
               .bg(t.blocked + "22").text_color(t.blocked))))
           .child(div().text_size(11.5).line_height("16px").text_color(unsupported ? t.dim : t.muted).whitespace_normal().child(detail))

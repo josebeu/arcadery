@@ -104,7 +104,7 @@ func isPersonalPath(rel string) bool {
 		return true
 	}
 	switch rel {
-	case "agents.local.md", "mine/on", "mine/mode", "mine/skills-manifest.json", "shared.json", "seen.json", "view.json", "window.json", "windows.json", "installed.json":
+	case "agents.local.md", "mine/on", "mine/mode", "mine/dynamic-workflows", "mine/skills-manifest.json", "shared.json", "seen.json", "view.json", "window.json", "windows.json", "installed.json":
 		return true
 	}
 	return false

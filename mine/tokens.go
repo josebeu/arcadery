@@ -201,15 +201,17 @@ func parseOpencodeTokens(out []byte, from, to time.Time) (tokenCount, bool) {
 }
 
 func sessionTokensFrom(home, agent, id string, from, to time.Time) tokenCount {
+	files := sessionFiles(home, agent, id)
+	if agent == claude {
+		return claudeFilesTokens(files, rootScope{any: true}, from, to, false)
+	}
 	var total tokenCount
-	for _, path := range sessionFiles(home, agent, id) {
+	for _, path := range files {
 		switch agent {
 		case agy:
 			total.add(agyFileTokens(path, from, to))
 		case codexCLI:
 			total.add(codexFileTokens(path, rootScope{any: true}, from, to))
-		default:
-			total.add(claudeFileTokens(path, rootScope{any: true}, from, to))
 		}
 	}
 	return total
@@ -496,33 +498,57 @@ func inWindow(ts, from, to time.Time) bool {
 	return !ts.IsZero() && !ts.Before(from) && !ts.After(to)
 }
 
-// claudeTokens scans Claude Code session and subagent transcripts modified since from.
+// claudeTokens scans Claude Code session, subagent, and workflow-agent transcripts modified since from,
+// deduplicating messages by message ID across all files in the scan.
 func claudeTokens(home string, scope rootScope, from, to time.Time) tokenCount {
 	base := filepath.Join(home, ".claude", "projects")
 	mainFiles, _ := filepath.Glob(filepath.Join(base, "*", "*.jsonl"))
 	subFiles, _ := filepath.Glob(filepath.Join(base, "*", "*", "subagents", "*.jsonl"))
-	files := append(mainFiles, subFiles...)
-	var total tokenCount
+	wfFiles, _ := filepath.Glob(filepath.Join(base, "*", "*", "subagents", "workflows", "*", "agent-*.jsonl"))
+	files := append(append(mainFiles, subFiles...), wfFiles...)
+	return claudeFilesTokens(files, scope, from, to, true)
+}
+
+func claudeFilesTokens(files []string, scope rootScope, from, to time.Time, skipOld bool) tokenCount {
+	byMsg := map[string]tokenCount{}
+	var anon tokenCount
 	for _, path := range files {
-		if st, err := os.Stat(path); err != nil || st.ModTime().Before(from) {
-			continue
+		if skipOld {
+			if st, err := os.Stat(path); err != nil || st.ModTime().Before(from) {
+				continue
+			}
 		}
-		total.add(claudeFileTokens(path, scope, from, to))
+		claudeFileTokensInto(path, scope, from, to, byMsg, &anon)
+	}
+	total := anon
+	for _, tc := range byMsg {
+		total.add(tc)
 	}
 	return total
 }
 
 func claudeFileTokens(path string, scope rootScope, from, to time.Time) tokenCount {
+	byMsg := map[string]tokenCount{}
+	var anon tokenCount
+	claudeFileTokensInto(path, scope, from, to, byMsg, &anon)
+	total := anon
+	for _, tc := range byMsg {
+		total.add(tc)
+	}
+	return total
+}
+
+func claudeFileTokensInto(path string, scope rootScope, from, to time.Time, byMsg map[string]tokenCount, anon *tokenCount) {
 	f, err := os.Open(path)
 	if err != nil {
-		return tokenCount{}
+		return
 	}
 	defer f.Close()
 
 	matched := scope.any
 	checkedCwd := scope.any
-	byMsg := map[string]tokenCount{}
-	var anon tokenCount
+	fileByMsg := map[string]tokenCount{}
+	var fileAnon tokenCount
 
 	r := bufio.NewReader(f)
 	for {
@@ -547,7 +573,7 @@ func claudeFileTokens(path string, scope rootScope, from, to time.Time) tokenCou
 					checkedCwd = true
 					matched = underScope(e.Cwd, scope)
 					if !matched {
-						return tokenCount{}
+						return
 					}
 				}
 				if matched && e.Type == "assistant" && e.Message.Usage != nil && inWindow(e.Timestamp, from, to) {
@@ -558,14 +584,14 @@ func claudeFileTokens(path string, scope rootScope, from, to time.Time) tokenCou
 						Output: u.Output,
 					}
 					if e.Message.ID != "" {
-						prev := byMsg[e.Message.ID]
-						byMsg[e.Message.ID] = tokenCount{
+						prev := fileByMsg[e.Message.ID]
+						fileByMsg[e.Message.ID] = tokenCount{
 							Input:  max(prev.Input, tc.Input),
 							Cached: max(prev.Cached, tc.Cached),
 							Output: max(prev.Output, tc.Output),
 						}
 					} else {
-						anon.add(tc)
+						fileAnon.add(tc)
 					}
 				}
 			}
@@ -575,12 +601,17 @@ func claudeFileTokens(path string, scope rootScope, from, to time.Time) tokenCou
 		}
 	}
 	if !matched {
-		return tokenCount{}
+		return
 	}
-	for _, tc := range byMsg {
-		anon.add(tc)
+	for id, tc := range fileByMsg {
+		prev := byMsg[id]
+		byMsg[id] = tokenCount{
+			Input:  max(prev.Input, tc.Input),
+			Cached: max(prev.Cached, tc.Cached),
+			Output: max(prev.Output, tc.Output),
+		}
 	}
-	return anon
+	anon.add(fileAnon)
 }
 
 // agyTokens scans Antigravity CLI transcripts whose workspace matches roots (plus their subagents).
