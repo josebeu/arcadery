@@ -248,9 +248,21 @@ var noConnectors = []string{"--strict-mcp-config", "--mcp-config", `{"mcpServers
 // --settings goes over it; an environment variable does not.
 var noMods = map[string]string{"CLAUDE_CODE_PLUGIN_DIRS": ""}
 
-// sitterSettings is the --settings of a sitter's session.
-func sitterSettings() []string {
-	text, _ := json.Marshal(map[string]any{"env": noMods})
+// sitterSettings is the single --settings flag of a Claude Code sitter's session.
+// The emptied plugin folders are included only when keepPlugins is false; enableWorkflows
+// is included only when mine/dynamic-workflows is on. When neither applies, no --settings is passed.
+func sitterSettings(keepPlugins bool) []string {
+	settings := map[string]any{}
+	if !keepPlugins {
+		settings["env"] = noMods
+	}
+	if dynamicEnabled() {
+		settings["enableWorkflows"] = true
+	}
+	if len(settings) == 0 {
+		return nil
+	}
+	text, _ := json.Marshal(settings)
 	return []string{"--settings", string(text)}
 }
 
@@ -274,9 +286,8 @@ func panArgs(id string, resume bool) ([]string, error) {
 	if cfg.Effort != "" {
 		args = append(args, "--effort", cfg.Effort)
 	}
-	if cfg.KeepPlugins == nil || !*cfg.KeepPlugins {
-		args = append(args, sitterSettings()...)
-	}
+	keep := cfg.KeepPlugins != nil && *cfg.KeepPlugins
+	args = append(args, sitterSettings(keep)...)
 	return append(args, mcp...), nil
 }
 

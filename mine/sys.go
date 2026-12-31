@@ -254,6 +254,10 @@ func previewGuardCheck(args []string) error {
 		if len(args) == 2 && normalizeModeArg(args[1]) != "" {
 			consumePreviewHold()
 		}
+	case "dynamic":
+		if len(args) == 2 && (args[1] == "on" || args[1] == "off") {
+			consumePreviewHold()
+		}
 	}
 	return nil
 }

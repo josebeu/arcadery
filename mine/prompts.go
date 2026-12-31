@@ -189,26 +189,50 @@ func claudePromptSamples(home string, from, to time.Time) ([]promptSample, int) 
 	base := filepath.Join(home, ".claude", "projects")
 	mainFiles, _ := filepath.Glob(filepath.Join(base, "*", "*.jsonl"))
 	subFiles, _ := filepath.Glob(filepath.Join(base, "*", "*", "subagents", "*.jsonl"))
-	files := append(mainFiles, subFiles...)
-	var out []promptSample
+	wfFiles, _ := filepath.Glob(filepath.Join(base, "*", "*", "subagents", "workflows", "*", "agent-*.jsonl"))
+	files := append(append(mainFiles, subFiles...), wfFiles...)
+	byMsg := map[string]promptSample{}
+	var anon []promptSample
 	sessions := 0
 	for _, path := range files {
 		if st, err := os.Stat(path); err != nil || st.ModTime().Before(from) {
 			continue
 		}
-		got := claudeFilePromptSamples(path, from, to)
-		if len(got) > 0 {
+		fileByMsg, fileAnon := claudeFilePromptSamplesSplit(path, from, to)
+		if len(fileByMsg) > 0 || len(fileAnon) > 0 {
 			sessions++
-			out = append(out, got...)
+			for id, s := range fileByMsg {
+				prev := byMsg[id]
+				byMsg[id] = promptSample{
+					uncached: max(prev.uncached, s.uncached),
+					cached:   max(prev.cached, s.cached),
+				}
+			}
+			anon = append(anon, fileAnon...)
 		}
 	}
+	out := make([]promptSample, 0, len(byMsg)+len(anon))
+	for _, s := range byMsg {
+		out = append(out, s)
+	}
+	out = append(out, anon...)
 	return out, sessions
 }
 
 func claudeFilePromptSamples(path string, from, to time.Time) []promptSample {
+	byMsg, anon := claudeFilePromptSamplesSplit(path, from, to)
+	out := make([]promptSample, 0, len(byMsg)+len(anon))
+	for _, s := range byMsg {
+		out = append(out, s)
+	}
+	out = append(out, anon...)
+	return out
+}
+
+func claudeFilePromptSamplesSplit(path string, from, to time.Time) (map[string]promptSample, []promptSample) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer f.Close()
 
@@ -253,12 +277,7 @@ func claudeFilePromptSamples(path string, from, to time.Time) []promptSample {
 			break
 		}
 	}
-	out := make([]promptSample, 0, len(byMsg)+len(anon))
-	for _, s := range byMsg {
-		out = append(out, s)
-	}
-	out = append(out, anon...)
-	return out
+	return byMsg, anon
 }
 
 func agyPromptSamples(home string, from, to time.Time) ([]promptSample, int) {

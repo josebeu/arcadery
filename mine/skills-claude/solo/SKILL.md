@@ -61,10 +61,11 @@ fresh subagents. Say in the new brief what failed both times. Note it in the ver
    `build-spec` there.
    - A subagent's brief says the worktree, the spec, the test that must pass, and exactly which files are its own. Side by
      side only for pieces that share no files. Subagents don't commit and start no subagents.
+   - A dynamic workflow script is allowed only when the `R stage <v> build --way solo` (or `R takeover <v>`) output explicitly says so. Its agents follow the same subagent rules: own files only, no commits, and no further subagents. The script names the model from the table above, and the effort where the API accepts it (otherwise state it in the agent's brief).
    - Read what comes back and run its tests yourself before you commit it. A subagent's report is not a proof.
    - Finish with everything the project runs before a merge, on the final commit. Then
      `R worked <v> --session <this session's id> --skill build-spec --model <your model>` (the id is in `$CLAUDE_CODE_SESSION_ID`).
-3. **Review.** `R stage <v> review`. One fresh subagent reviews the commit with `adversarial-review`. Its brief: the
+3. **Review.** `R stage <v> review`. One fresh plain subagent (never a dynamic workflow) reviews the commit with `adversarial-review`. Its brief: the
    commit, its base, the worktree, the version and the angles the change touches; not what you built or why, and nothing you
    are worried about. It covers every angle itself, starts no subagents, changes nothing, and begins its report with
    `PASS <commit>` or `BLOCKED <commit>`. Then

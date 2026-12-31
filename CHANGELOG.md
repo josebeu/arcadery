@@ -4,6 +4,13 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-31
+
+### Added
+
+- Delivery now has a Dynamic workflows switch when your shepherd runs on Claude Code, letting Single-Harness versions opt into Claude Code dynamic workflows (applies to sessions started or resumed afterwards). A Dynamic workflows badge appears beside the mode for versions started with it enabled, and in the Start box when eligible.
+- `arcadery dynamic [on|off]` lets you inspect or change the switch from the command line, and token and prompt counts now include Claude Code workflow agent transcripts without double counting.
+
 ## [1.2.1] - 2026-12-30
 
 ### Added
@@ -161,7 +168,8 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 - Codex is offered for reviews only. Builds and tests stay on the other agents, and the reason is shown if you try.
 - OpenCode in Barrage uses the local Qwen model on Splash. If Splash isn't running, Barrage says so before it starts.
 
-[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/josebeu/arcadery/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/josebeu/arcadery/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/josebeu/arcadery/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/josebeu/arcadery/compare/v1.0.0...v1.1.0

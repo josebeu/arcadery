@@ -47,6 +47,7 @@ Run inside a project folder or pass `--folder <path>`:
 ## Delivery Modes, Pipeline & Flow
 
 - `arcadery mode [barrage|pipeline|flock|multi-harness|solo|single-harness]` — Print or set the global delivery mode (`mine/mode`).
+- `arcadery dynamic [on|off]` — Print or set the global Claude Code dynamic workflows switch (`mine/dynamic-workflows`, Single-Harness only; applies to Claude Code sessions started or resumed afterwards).
 - `arcadery mode labels [--json]` — Print effective UI display names, defaults, and custom flags.
 - `arcadery mode label <barrage|flock|solo> <new-label> | --reset | --reset-all [--json]` — Customize or reset UI mode display names in `mine/pan/config.json`.
 - `arcadery workflow <version> [--folder <project>]` — Start or continue a Pipeline (`barrage`) run (`workflow status`, `workflow stop <v>`, `workflow dismiss <v>`).

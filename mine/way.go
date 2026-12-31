@@ -57,13 +57,20 @@ func stageByHand(r *object, folder, name, to string, flags map[string]string, no
 		}
 	}
 	v.set("way", way)
+	extra := ""
+	if way == soloWay && allowDynamicWorkflow(folder) {
+		v.set(dynamicWorkflowsField, true)
+		extra = "\n" + dynamicWorkflowAllowLine
+	} else {
+		v.drop(dynamicWorkflowsField)
+	}
 	if _, home := shepherdOf(folder); !home && session == "" {
 		return "", errors.New("Arcadery doesn't know the project's shepherd: name the session that leads it with --session <id>")
 	}
 	if session != "" {
 		v.set("session", session)
 	}
-	return say + ", " + way, nil
+	return say + ", " + way + extra, nil
 }
 
 // passed refuses to leave a step nobody is named for. Going back is never refused, nor is a version

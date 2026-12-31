@@ -569,6 +569,11 @@ func problems(r *object) []string {
 		if way := v.get("way"); way != nil && way != barrageWay && way != flockWay && way != soloWay {
 			wrong("%s has the unknown way %v", name, way)
 		}
+		if dw := v.get(dynamicWorkflowsField); dw != nil {
+			if _, ok := dw.(bool); !ok {
+				wrong("%s has dynamicWorkflows %v, which isn't a boolean", name, dw)
+			}
+		}
 		if p := v.get("planning"); p != nil { // the Roadmap reads it as a time
 			if _, err := time.Parse(time.RFC3339, v.text("planning")); err != nil {
 				wrong("%s has the planning %v, which isn't a time", name, p)
@@ -1087,6 +1092,7 @@ func stageWithMaxRounds(r *object, name, to, commit, why string, again bool, max
 			return name + " is finished", nil
 		}
 		v.drop("way") // the next start picks again
+		v.drop(dynamicWorkflowsField)
 		v.drop("session")
 		v.set("flagged", why)
 		return name + " is flagged and back in planning: " + why, nil

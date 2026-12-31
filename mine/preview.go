@@ -59,7 +59,7 @@ var previewFiles embed.FS
 
 // What never goes into the copy: history, agents' notes and conversations, open questions, the
 // person's mode, the built helper, old errors, and what the app itself remembers.
-var previewLeft = []string{"shared.json", "seen.json", "window.json", "view.json", "telemetry", "data", "herdr-app.sock", ".git", "mine/leads", "mine/asks", "mine/pan", "mine/jack", "mine/mode", "mine/bin", "*.error"} // migration-allow
+var previewLeft = []string{"shared.json", "seen.json", "window.json", "view.json", "telemetry", "data", "herdr-app.sock", ".git", "mine/leads", "mine/asks", "mine/pan", "mine/jack", "mine/mode", "mine/dynamic-workflows", "mine/bin", "*.error"} // migration-allow
 
 const (
 	previewLoads          = 30 * time.Second // the panel has its roadmap
