@@ -324,18 +324,24 @@ func TestDynamicWorkflowTokenAndPromptCountingWithDedup(t *testing.T) {
 		_ = os.Chtimes(p, ts, ts)
 	}
 
+	projJSONBytes, err := json.Marshal(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projJSON := string(projJSONBytes)
+
 	// Main session has msg_main (100 in, 50 cache_read, 10 out) AND msg_dup (20 in, 30 cache_read, 5 out).
 	writeLine(filepath.Join(projKey, sessID+".jsonl"),
-		`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-31T08:02:30Z","message":{"id":"msg_main","usage":{"input_tokens":100,"cache_creation_input_tokens":0,"cache_read_input_tokens":50,"output_tokens":10}}}`+"\n"+
-			`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-31T08:02:31Z","message":{"id":"msg_dup","usage":{"input_tokens":20,"cache_creation_input_tokens":0,"cache_read_input_tokens":30,"output_tokens":5}}}`+"\n")
+		`{"type":"assistant","cwd":`+projJSON+`,"timestamp":"2026-12-31T08:02:30Z","message":{"id":"msg_main","usage":{"input_tokens":100,"cache_creation_input_tokens":0,"cache_read_input_tokens":50,"output_tokens":10}}}`+"\n"+
+			`{"type":"assistant","cwd":`+projJSON+`,"timestamp":"2026-12-31T08:02:31Z","message":{"id":"msg_dup","usage":{"input_tokens":20,"cache_creation_input_tokens":0,"cache_read_input_tokens":30,"output_tokens":5}}}`+"\n")
 	// Agent 1 has msg_wf1 (10 in, 100 cache_create, 200 cache_read, 4 out) AND the same msg_dup (bigger values to prove max dedupe across files).
 	writeLine(filepath.Join(wfSub, "agent-a1.jsonl"),
-		`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-31T08:02:34Z","message":{"id":"msg_wf1","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":200,"output_tokens":4}}}`+"\n"+
-			`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-31T08:02:34Z","message":{"id":"msg_dup","usage":{"input_tokens":25,"cache_creation_input_tokens":0,"cache_read_input_tokens":30,"output_tokens":8}}}`+"\n")
+		`{"type":"assistant","cwd":`+projJSON+`,"timestamp":"2026-12-31T08:02:34Z","message":{"id":"msg_wf1","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":200,"output_tokens":4}}}`+"\n"+
+			`{"type":"assistant","cwd":`+projJSON+`,"timestamp":"2026-12-31T08:02:34Z","message":{"id":"msg_dup","usage":{"input_tokens":25,"cache_creation_input_tokens":0,"cache_read_input_tokens":30,"output_tokens":8}}}`+"\n")
 	writeLine(filepath.Join(wfSub, "agent-a1.meta.json"), `{"agentType":"workflow-subagent","inWorkflowRun":true}`)
 	// Agent 2 has msg_wf2 (2 in, 50 cache_create, 0 cache_read, 5 out).
 	writeLine(filepath.Join(wfSub, "agent-a2.jsonl"),
-		`{"type":"assistant","cwd":"`+proj+`","timestamp":"2026-12-31T08:02:35Z","message":{"id":"msg_wf2","usage":{"input_tokens":2,"cache_creation_input_tokens":50,"cache_read_input_tokens":0,"output_tokens":5}}}`+"\n")
+		`{"type":"assistant","cwd":`+projJSON+`,"timestamp":"2026-12-31T08:02:35Z","message":{"id":"msg_wf2","usage":{"input_tokens":2,"cache_creation_input_tokens":50,"cache_read_input_tokens":0,"output_tokens":5}}}`+"\n")
 	writeLine(filepath.Join(wfSub, "agent-a2.meta.json"), `{"agentType":"workflow-subagent","inWorkflowRun":true}`)
 	writeLine(filepath.Join(wfSub, "journal.jsonl"), `{"type":"launched","inputSha256":"abc"}`+"\n")
 	writeLine(filepath.Join(projKey, sessID, "workflows", wfID+".json"), `{"runId":"`+wfID+`"}`)
