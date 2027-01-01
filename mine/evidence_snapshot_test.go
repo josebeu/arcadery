@@ -370,9 +370,13 @@ func TestEvidenceSnapshotDiff(t *testing.T) {
 		subInRepo := filepath.Join(repo, "sub")
 		snapMust(t, subInRepo, "-c", "protocol.file.allow=always", "fetch", "-q", sub, "main")
 		snapMust(t, subInRepo, "checkout", "-q", "--detach", s2)
+		snapMust(t, repo, "add", "sub") // before the mark: since Git 2.54, add skips a submodule under ignore all
 		snapMust(t, repo, "config", "-f", ".gitmodules", "submodule.sub.ignore", "all")
 		snapPushed(t, repo)
 		c := snapCommitAll(t, repo, "move sub under ignore all")
+		if got := snapMust(t, repo, "rev-parse", c+":sub"); got != s2 {
+			t.Fatalf("the commit has sub at %s, want %s: the test didn't make its change", got, s2)
+		}
 		ans := snapTake(t, repo, c)
 		if ans.Base != base {
 			t.Fatalf("base %s, want %s", ans.Base, base)
@@ -693,37 +697,69 @@ func snapGhostRepo(t *testing.T) (string, string) {
 	return repo, snapCommitStaged(t, repo, "ghost")
 }
 
+// snapLink commits a link at name that leads to target. The entry goes straight into the index, so
+// every system has the same commit, also one where making a link needs a privilege.
+func snapLink(t *testing.T, repo, target, name string) string {
+	t.Helper()
+	text := filepath.Join(t.TempDir(), "target")
+	snapWrite(t, text, filepath.ToSlash(target))
+	snapMust(t, repo, "update-index", "--add", "--cacheinfo", "120000,"+snapMust(t, repo, "hash-object", "-w", text)+","+name)
+	return snapCommitStaged(t, repo, "link")
+}
+
+// snapNoWayOut takes a snapshot of a commit whose link leads out. It must be refused, naming the
+// link. Git on Windows may write a link as a text file: then nothing in the snapshot may be a link.
+func snapNoWayOut(t *testing.T, repo, commit, link string) {
+	t.Helper()
+	args := snapArgs(t, repo, commit)
+	_, err := snapCall(args...)
+	if err != nil {
+		snapContains(t, err.Error(), link)
+		return
+	}
+	if runtime.GOOS != "windows" {
+		t.Fatalf("snapshot %v succeeded, want a failure", args)
+	}
+	found := false
+	err = filepath.WalkDir(args[len(args)-1], func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			t.Errorf("the snapshot has a live link: %s", path)
+		}
+		if strings.HasSuffix(filepath.ToSlash(path), "/"+link) {
+			found = d.Type().IsRegular()
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		t.Fatalf("%s isn't a plain file in the snapshot", link)
+	}
+}
+
 func TestEvidenceSnapshotLinks(t *testing.T) {
 	t.Run("a link that leads out of the snapshot is refused", func(t *testing.T) {
 		snapEnv(t)
 		repo := snapRepo(t)
 		snapCommit(t, repo, map[string]string{"a.txt": "a\n"}, "a")
-		outside := t.TempDir()
-		if err := os.Symlink(outside, filepath.Join(repo, "escape")); err != nil {
-			t.Skipf("symlinks need a privilege on this system: %v", err)
-		}
 		snapPushed(t, repo)
-		c := snapCommitAll(t, repo, "link")
-		msg := snapFails(t, snapArgs(t, repo, c)...)
-		snapContains(t, msg, "escape")
+		snapNoWayOut(t, repo, snapLink(t, repo, t.TempDir(), "escape"), "escape")
 	})
 
 	t.Run("a link inside a submodule that leads out is refused", func(t *testing.T) {
 		snapEnv(t)
 		sub := snapRepo(t)
 		snapCommit(t, sub, map[string]string{"lib.txt": "lib\n"}, "lib")
-		outside := t.TempDir()
-		if err := os.Symlink(outside, filepath.Join(sub, "link")); err != nil {
-			t.Skipf("symlinks need a privilege on this system: %v", err)
-		}
-		snapCommitAll(t, sub, "link")
+		snapLink(t, sub, t.TempDir(), "link")
 		repo := snapRepo(t)
 		snapCommit(t, repo, map[string]string{"top.txt": "top\n"}, "top")
 		snapAddSubmodule(t, repo, sub, "sub")
 		snapPushed(t, repo)
-		c := snapCommitAll(t, repo, "add sub")
-		msg := snapFails(t, snapArgs(t, repo, c)...)
-		snapContains(t, msg, "sub/link")
+		snapNoWayOut(t, repo, snapCommitAll(t, repo, "add sub"), "sub/link")
 	})
 
 	t.Run("out inside the repository or its git folder is refused", func(t *testing.T) {
