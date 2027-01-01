@@ -6,7 +6,7 @@ argument-hint: "[version just released]"
 
 # Retro
 
-Nothing went back and nothing broke? First check that no `minor` Experience finding was actually visible to users
+Nothing went back, nothing broke and no check was rerun? First check that no `minor` Experience finding was actually visible to users
 on cold load; if truly clean, looking back is one line.
 
 ## Look back
@@ -14,6 +14,9 @@ on cold load; if truly clean, looking back is one line.
 Why did work go back to build, or the live site roll back? Read the findings and what the sessions did, not
 only their reports. Look for the cause, not for who did it. This costs little: read what is there; don't rerun or
 retest the whole release to look back.
+
+Also name each check that was rerun without a change to the code: how often, and why (a browser that didn't start, a
+timeout, no machine). It is a lesson like the others.
 
 A finding that already came up before is not a lesson to write down again: it is a check that is missing. For
 each lesson, take the first of these that works, strongest first:

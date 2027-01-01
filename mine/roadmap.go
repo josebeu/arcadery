@@ -52,13 +52,15 @@ const roadmapUsage = `usage: arcadery roadmap <command> [--folder <project>]
   rollback <version> --why <text> [--again]
                                          roll back a live or current version and return it to build
   worked <version> --session <id>|--mark "<text>" --skill <skill> --model <model> [--harness <agent>]
-         [--reviewer <agent id>] [--verdict "<word> <commit>"] [--mode code]
+         [--reviewer <agent id>] [--verdict "<word> <commit>"] [--mode code] [--evidence <dir>]
                                          name a session that did the current step by hand, with what it used
                                          so far, as the runner does for its own. Run it just before stage;
                                          again for the same session replaces it. --mark finds the session by
                                          how its first message begins. The verdict of a review or test is read
                                          from the session; only Solo's own test is typed. --reviewer is the
-                                         subagent that reviewed a Solo version
+                                         subagent that reviewed a Solo version. --evidence <dir> is the folder
+                                         of arcadery evidence a review's PASS is checked against: it is recorded
+                                         only when that bundle verifies for the commit passed, and by its digest
   takeover <version>                     Solo has a version that Barrage broke down on: prints where to go on
                                          and records it. The first act of /solo there
   waiting <version> "<what for>"         the person must do or decide something (any stage clears it)
@@ -302,7 +304,7 @@ func roadmap(args []string) error {
 }
 
 // workedFlags are the flags only `worked` takes.
-var workedFlags = map[string]bool{"session": true, "skill": true, "model": true, "harness": true, "verdict": true, "mode": true, "mark": true, "reviewer": true}
+var workedFlags = map[string]bool{"session": true, "skill": true, "model": true, "harness": true, "verdict": true, "mode": true, "mark": true, "reviewer": true, "evidence": true}
 
 // worked names a session that did the current step without the runner, in the shape the runner's
 // own by() records, so both kinds of run compare in history. recordStep sums their tokens.
@@ -357,7 +359,7 @@ func workedIn(folder string, r *object, name string, flags map[string]string, us
 	b.set("model", flags["model"])
 	b.set("session", flags["session"])
 	b.set("verdict", flags["verdict"])
-	for _, key := range []string{"commit", "reviewer"} {
+	for _, key := range []string{"commit", "reviewer", "evidence_digest"} {
 		if flags[key] != "" {
 			b.set(key, flags[key])
 		}

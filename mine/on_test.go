@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -1033,4 +1035,227 @@ func TestAgySitterNoHerdrAddDirAndPersistentRole(t *testing.T) {
 			t.Errorf("raw=%s produced malformed settings: %q", raw, got)
 		}
 	}
+}
+
+// TestIsRootPath: a root is a place with nothing under it. Mounting one would make a whole drive
+// or share writable, so each root is refused under the flag it is listed with.
+func TestIsRootPath(t *testing.T) {
+	for _, c := range []struct {
+		path    string
+		windows bool
+		root    bool
+	}{
+		{"", false, true},
+		{".", false, true},
+		{"./", false, true},
+		{"/", false, true},
+		{"/tmp/..", false, true},
+		// Ordinary Unix names: a Windows host has no such folders, so it skips these rows.
+		{"/repo", false, false},
+		{`C:\`, false, false},
+
+		{`\\`, true, true},
+		{"", true, true},
+		{".", true, true},
+		{"./", true, true},
+		{"/", true, true},
+		{"/tmp/..", true, true},
+		{`C:\`, true, true},
+		{`D:\`, true, true},
+		{`C:/`, true, true},
+		{`C:`, true, true},
+		{`C:.`, true, true},
+		{`C:\foo\..`, true, true},
+		{`\\server\share`, true, true},
+		{`\\server\share\`, true, true},
+		{`//server/share`, true, true},
+		{`\\server`, true, true},
+		{`\\?\C:\`, true, true},
+		{`\\?\UNC\server\share`, true, true},
+		{`\\.\C:\`, true, true},
+
+		{`C:\repo`, true, false},
+		{`C:/repo`, true, false},
+		{`\\server\share\repo`, true, false},
+		{`//server/share/repo`, true, false},
+		{`\\?\C:\repo`, true, false},
+		{`\\?\UNC\server\share\repo`, true, false},
+	} {
+		if runtime.GOOS == "windows" && !c.windows && !c.root {
+			continue
+		}
+		if got := isRootPath(c.path, c.windows); got != c.root {
+			t.Errorf("isRootPath(%q, %v) = %v, want %v", c.path, c.windows, got, c.root)
+		}
+	}
+}
+
+// TestAgySitterSettingsForOS: the sandbox never mounts a root, and a folder inside a git repo
+// gets its repo's <repo>-worktrees, on every OS.
+func TestAgySitterSettingsForOS(t *testing.T) {
+	setHome(t, t.TempDir())
+	sep := string(os.PathSeparator)
+	allowOf := func(t *testing.T, s sitter, windows bool) []string {
+		t.Helper()
+		var doc struct {
+			Permissions struct {
+				Allow []string `json:"allow"`
+			} `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(agySitterSettingsForOS(s, windows)), &doc); err != nil {
+			t.Fatalf("bad settings for folder %q home %q: %v", s.folder, s.home, err)
+		}
+		return doc.Permissions.Allow
+	}
+	// ruleArg is the path inside a rule: write_file(X) gives X.
+	ruleArg := func(rule string) string {
+		if i := strings.IndexByte(rule, '('); i >= 0 && strings.HasSuffix(rule, ")") {
+			return rule[i+1 : len(rule)-1]
+		}
+		return rule
+	}
+
+	t.Run("roots mount nothing", func(t *testing.T) {
+		for _, c := range []struct {
+			root    string
+			windows bool
+		}{
+			{"", false}, {".", false}, {"./", false}, {"/", false}, {"/tmp/..", false},
+			{`\\`, true}, {`C:\`, true}, {`D:\`, true}, {`C:/`, true}, {`C:`, true}, {`C:.`, true},
+			{`C:\foo\..`, true}, {`\\server\share`, true}, {`\\server\share\`, true},
+			{`//server/share`, true}, {`\\server`, true}, {`\\?\C:\`, true},
+			{`\\?\UNC\server\share`, true}, {`\\.\C:\`, true},
+			{"", true}, {".", true}, {"./", true}, {"/", true}, {"/tmp/..", true},
+		} {
+			base := strings.TrimRight(c.root, `/\`)
+			for _, s := range []sitter{{home: c.root, folder: c.root}, {folder: c.root}} {
+				for _, rule := range allowOf(t, s, c.windows) {
+					arg := ruleArg(rule)
+					if strings.Contains(rule, "-worktrees") {
+						t.Errorf("root %q (windows=%v) gave rule %q", c.root, c.windows, rule)
+					}
+					if arg == c.root || arg == base+"/*" || arg == base+`\*` {
+						t.Errorf("root %q (windows=%v) was mounted: %q", c.root, c.windows, rule)
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("windows folders keep their own worktrees", func(t *testing.T) {
+		for _, c := range []struct{ folder, want string }{
+			{`C:\repo`, `C:\repo-worktrees`},
+			{`C:/repo`, `C:\repo-worktrees`},
+			{`\\server\share\repo`, `\\server\share\repo-worktrees`},
+			{`//server/share/repo`, `\\server\share\repo-worktrees`},
+			{`\\?\C:\repo`, `\\?\C:\repo-worktrees`},
+			{`\\?\UNC\server\share\repo`, `\\?\UNC\server\share\repo-worktrees`},
+		} {
+			if isRootPath(c.folder, true) {
+				t.Errorf("isRootPath(%q, true) = true, want false", c.folder)
+			}
+			allow := allowOf(t, sitter{folder: c.folder}, true)
+			if !slices.Contains(allow, "write_file("+c.want+")") {
+				t.Errorf("folder %q: allow lacks write_file(%s): %q", c.folder, c.want, allow)
+			}
+			for _, rule := range allow {
+				if strings.Contains(rule, "-worktrees") && !strings.HasPrefix(ruleArg(rule), c.want) {
+					t.Errorf("folder %q: unexpected worktrees rule %q", c.folder, rule)
+				}
+			}
+		}
+	})
+
+	t.Run("a folder outside git falls back to itself", func(t *testing.T) {
+		dir := t.TempDir()
+		allow := allowOf(t, sitter{folder: dir}, runtime.GOOS == "windows")
+		want := "write_file(" + filepath.Clean(dir) + "-worktrees)"
+		if !slices.Contains(allow, want) {
+			t.Errorf("allow lacks %s: %q", want, allow)
+		}
+	})
+
+	t.Run("a folder in git names its main checkout", func(t *testing.T) {
+		// Git runs with GIT_* stripped (a hook or outer repo may set them) and no global config.
+		gitIn := func(dir string, args ...string) {
+			t.Helper()
+			cmd := exec.Command("git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "protocol.file.allow=always"}, args...)...)
+			cmd.Dir = dir
+			cmd.Env = []string{"GIT_CONFIG_GLOBAL=" + os.DevNull}
+			for _, e := range os.Environ() {
+				if !strings.HasPrefix(e, "GIT_") {
+					cmd.Env = append(cmd.Env, e)
+				}
+			}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+			}
+		}
+		base := t.TempDir()
+		repo := filepath.Join(base, "repo")
+		lib := filepath.Join(base, "lib")
+		other := filepath.Join(base, "other")
+		for _, dir := range []string{repo, lib, other} {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			gitIn(dir, "init", "-q")
+			gitIn(dir, "commit", "-q", "--allow-empty", "-m", "init")
+		}
+		if err := os.MkdirAll(filepath.Join(repo, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		wt := filepath.Join(base, "wt")
+		gitIn(repo, "worktree", "add", "-q", "--detach", wt)
+		gitIn(repo, "submodule", "add", "-q", lib, "libsub")
+		gitIn(repo, "commit", "-q", "-m", "submodule")
+		sub := filepath.Join(repo, "libsub")
+		subWt := filepath.Join(base, "subwt")
+		gitIn(sub, "worktree", "add", "-q", "--detach", subWt)
+		bare := filepath.Join(base, "bare.git")
+		gitIn(base, "clone", "-q", "--bare", repo, bare)
+		bareWt := filepath.Join(base, "bwt")
+		gitIn(bare, "worktree", "add", "-q", "--detach", bareWt)
+
+		// A GIT_DIR from elsewhere must not pick the repo: the folder does.
+		t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+		cases := []struct{ name, folder, want string }{
+			{"main checkout", repo, repo},
+			{"subfolder", filepath.Join(repo, "sub"), repo},
+			{"linked worktree", wt, repo},
+			{"submodule", sub, sub},
+			{"linked worktree of a submodule", subWt, subWt},
+			{"linked worktree of a bare repo", bareWt, bareWt},
+		}
+		link := filepath.Join(base, "link")
+		if err := os.Symlink(filepath.Join(repo, "sub"), link); err == nil { // Windows may not allow it
+			cases = append(cases, struct{ name, folder, want string }{"link to a subfolder", link, repo})
+		}
+		for _, c := range cases {
+			allow := allowOf(t, sitter{name: c.name, folder: c.folder}, runtime.GOOS == "windows")
+			var bases []string
+			for _, rule := range allow {
+				if arg := ruleArg(rule); strings.HasSuffix(arg, "-worktrees") {
+					bases = append(bases, strings.TrimSuffix(arg, "-worktrees"))
+				}
+			}
+			if len(bases) == 0 {
+				t.Errorf("%s: no -worktrees rule in %q", c.name, allow)
+			}
+			want, err := filepath.EvalSymlinks(c.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range bases {
+				if got, err := filepath.EvalSymlinks(b); err != nil || got != want {
+					t.Errorf("%s: worktrees base %q resolves to %q (%v), want %q", c.name, b, got, err, want)
+				}
+			}
+			for _, rule := range allow {
+				if strings.Contains(rule, sep+".git") {
+					t.Errorf("%s: rule inside a .git folder: %q", c.name, rule)
+				}
+			}
+		}
+	})
 }

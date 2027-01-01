@@ -69,6 +69,11 @@ fresh subagents. Say in the new brief what failed both times. Note it in the ver
    sends its report back via `send_message` beginning with `PASS <commit>` or `BLOCKED <commit>`. Then
    `R worked <v> --harness agy --session <this conversation id> --reviewer <the subagent's conversationId> --skill adversarial-review --model <its model>`:
    it reads the verdict from the subagent's transcript itself.
+   - Before the subagent starts, `~/.config/herdr-app/mine/bin/arcadery evidence snapshot --repo <worktree> --commit <sha> --json`
+     makes a copy of the commit it can read. Give it the `dir` printed, not the live worktree. Host-only checks (`herdr-app check`,
+     process or loopback tests, live probes) go through `arcadery evidence run --repo <worktree> --commit <sha> --out <folder> --name <id> --category <unit|gui-ipc|process|loopback|live-probe> -- <cmd>`
+     into a folder of their own: give the reviewer that path too.
+   - On `PASS <commit>`, add `--evidence <folder>` to that `R worked` call: it verifies the folder for this commit and records its digest. Evidence is optional until 1.4.2.
    - BLOCKED: `R stage <v> build --why "<the blocking findings, short>"`. Fix only those, each with a test that shows it.
      Never auto-draft minor findings onto the roadmap: collect them and bring them to the person in retro (with brief pros/cons) so they decide whether to add each as a draft spec or drop it. Record the build again, and use a new reviewer each round.
    - You think a finding is wrong? Show it to the reviewer with evidence and let it judge. You don't overrule it, and

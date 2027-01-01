@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1269,5 +1272,187 @@ func TestJiraClosableModesAndBoundaryMatching(t *testing.T) {
 	v, _ := version(r, "PAY-102")
 	if v.text("status") != "released" || v.text("pr") != prURL || v.text("merge_commit") != squashSHA {
 		t.Fatalf("persisted Jira close fields wrong: status=%q pr=%q merge_commit=%q", v.text("status"), v.text("pr"), v.text("merge_commit"))
+	}
+}
+
+// wayEvidenceMarker is in the attached file, so a test can see that no log text reaches roadmap.json.
+const wayEvidenceMarker = "TABLE-MARKER-7f3a"
+
+// gitIn runs git in dir with a committer identity, and fails the test on an error.
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := git(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// wayEvidence is a flock version in review whose project is a git repository, with a bundle of
+// one attached file for the commit it was built as. It returns that commit and the bundle folder.
+func wayEvidence(t *testing.T) (s *wayStand, sha, bundle string) {
+	t.Helper()
+	s = newWay(t)
+	s.must("stage", "1.1.0", "build", "--way", "flock")
+	s.talk("builder", "claude-sonnet-5-5", soon(), "build", "BUILT "+okCommit)
+	s.must(workedArgs("builder", "build-spec", "--harness", claude)...)
+	s.must("stage", "1.1.0", "review")
+	gitIn(t, s.dir, "init", "-q", "-b", "main")
+	gitIn(t, s.dir, "add", "-A")
+	gitIn(t, s.dir, "commit", "-q", "-m", "built")
+	sha = gitIn(t, s.dir, "rev-parse", "HEAD")
+	note := filepath.Join(t.TempDir(), "table.md")
+	writeFile(t, note, "| claim | proof |\n|---|---|\n| it greets | "+wayEvidenceMarker+" |\n")
+	bundle = filepath.Join(t.TempDir(), "bundle")
+	if err := evidenceCmd([]string{"attach", "--repo", s.dir, "--commit", sha, "--out", bundle, "--name", "table", "--file", note}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	return s, sha, bundle
+}
+
+// reviewWith is a flock review's worked command, given the bundle when evidence is non-empty.
+func reviewWith(session string, evidence ...string) []string {
+	args := workedArgs(session, "adversarial-review", "--harness", claude)
+	if len(evidence) > 0 {
+		args = append(args, "--evidence", evidence[0])
+	}
+	return args
+}
+
+func wayFileSHA(t *testing.T, path string) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte(readFile(t, path)))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestWorkedEvidenceIsRecordedOnAPass(t *testing.T) {
+	s, sha, bundle := wayEvidence(t)
+	s.talk("rev-a", "claude-sonnet-5-5", soon(), "review", "PASS "+sha)
+	s.must(reviewWith("rev-a", bundle)...)
+
+	digest := wayFileSHA(t, filepath.Join(bundle, "evidence.json"))
+	if by := s.by(); len(by) != 1 || by[0].text("evidence_digest") != digest || by[0].text("commit") != sha {
+		t.Fatalf("by: %s, want evidence_digest %s", s.version().get("stage").(*object).bytes(), digest)
+	}
+
+	// A short commit is resolved to the full one before the bundle is checked.
+	s.talk("rev-b", "claude-sonnet-5-5", soon(), "review", "PASS "+sha[:10])
+	s.must(reviewWith("rev-b", bundle)...)
+	if by := s.by(); len(by) != 2 || by[1].text("evidence_digest") != digest {
+		t.Errorf("short commit: by %s", s.version().get("stage").(*object).bytes())
+	}
+
+	// The folder and what the logs say stay out of roadmap.json: only the digest is kept.
+	raw := readFile(t, filepath.Join(s.dir, "roadmap.json"))
+	quoted, _ := json.Marshal(bundle)
+	for _, leak := range []string{string(quoted[1 : len(quoted)-1]), wayEvidenceMarker, "table.log"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("roadmap.json holds %q", leak)
+		}
+	}
+	if !strings.Contains(raw, digest) {
+		t.Error("roadmap.json lacks the digest")
+	}
+}
+
+func TestWorkedEvidenceIsOptionalOnAPass(t *testing.T) {
+	s, sha, _ := wayEvidence(t)
+	s.talk("rev-a", "claude-sonnet-5-5", soon(), "review", "PASS "+sha)
+	s.must(reviewWith("rev-a")...)
+	if by := s.by(); len(by) != 1 || by[0].get("evidence_digest") != nil {
+		t.Errorf("by: %s", s.version().get("stage").(*object).bytes())
+	}
+}
+
+func TestWorkedEvidenceRefusesABundleThatDoesNotVerify(t *testing.T) {
+	// A changed log: the PASS is refused and nothing is written.
+	s, sha, bundle := wayEvidence(t)
+	writeFile(t, filepath.Join(bundle, "table.log"), readFile(t, filepath.Join(bundle, "table.log"))+"edited\n")
+	s.talk("rev-a", "claude-sonnet-5-5", soon(), "review", "PASS "+sha)
+	s.refuses("doesn't verify", reviewWith("rev-a", bundle)...)
+
+	// A bundle of another commit: a PASS of a second commit is refused with the first one's evidence.
+	s, _, bundle = wayEvidence(t)
+	gitIn(t, s.dir, "commit", "-q", "--allow-empty", "-m", "more")
+	second := gitIn(t, s.dir, "rev-parse", "HEAD")
+	s.talk("rev-b", "claude-sonnet-5-5", soon(), "review", "PASS "+second)
+	s.refuses("doesn't verify", reviewWith("rev-b", bundle)...)
+
+	// A folder that is not there.
+	s, sha, _ = wayEvidence(t)
+	s.talk("rev-c", "claude-sonnet-5-5", soon(), "review", "PASS "+sha)
+	s.refuses("doesn't verify", reviewWith("rev-c", filepath.Join(t.TempDir(), "missing"))...)
+}
+
+func TestWorkedEvidenceIsNotCheckedOnABlock(t *testing.T) {
+	s, sha, _ := wayEvidence(t)
+	s.talk("rev-a", "claude-sonnet-5-5", soon(), "review", "BLOCKED "+sha)
+	s.must(reviewWith("rev-a", filepath.Join(t.TempDir(), "missing"))...)
+	if by := s.by(); len(by) != 1 || by[0].text("verdict") != "BLOCKED" || by[0].get("evidence_digest") != nil {
+		t.Errorf("by: %s", s.version().get("stage").(*object).bytes())
+	}
+}
+
+func TestWorkedEvidenceIsRefusedWhereNothingChecksIt(t *testing.T) {
+	s, sha, bundle := wayEvidence(t)
+	s.talk("rev-a", "claude-sonnet-5-5", soon(), "review", "PASS "+sha)
+	s.refuses("needs --session or --mark", "worked", "1.1.0", "--skill", "adversarial-review", "--model", "m", "--harness", claude, "--evidence", bundle)
+	s.refuses("needs the folder of the evidence", append(reviewWith("rev-a"), "--evidence", "")...)
+	s.refuses("usage: arcadery roadmap", append(reviewWith("rev-a"), "--evidence_digest", "abc")...)
+
+	// Only a review's PASS is checked: a test is not, and neither is a step that is not under way.
+	s.must(reviewWith("rev-a")...)
+	s.must("stage", "1.1.0", "test", "--commit", sha)
+	s.refuses("is not in review", workedArgs("rev-a", "test-as-user", "--harness", claude, "--evidence", bundle)...)
+
+	// A version with no way has no review to check the bundle against.
+	s = newWay(t)
+	writeFile(t, filepath.Join(s.dir, "roadmap.json"), strings.Replace(going, `"ready": true`, `"stage": {"at": "review", "round": 1, "since": "2026-12-14T10:00:00Z"}`, 1))
+	s.refuses("has none", "worked", "1.1.0", "--session", "rev-a", "--skill", "adversarial-review", "--model", "m", "--evidence", bundle)
+
+	// A Solo version in build is not in review either.
+	s = newWay(t)
+	s.must("stage", "1.1.0", "build", "--way", "solo")
+	s.refuses("is not in review", workedArgs(adaID, "build-spec", "--evidence", bundle)...)
+}
+
+func TestWorkedEvidenceOnASoloReview(t *testing.T) {
+	s := newWay(t)
+	s.must("stage", "1.1.0", "build", "--way", "solo")
+	s.talk(adaID, "claude-sonnet-5-5", soon(), "build", "BUILT")
+	s.must(workedArgs(adaID, "build-spec")...)
+	s.must("stage", "1.1.0", "review")
+	gitIn(t, s.dir, "init", "-q", "-b", "main")
+	gitIn(t, s.dir, "add", "-A")
+	gitIn(t, s.dir, "commit", "-q", "-m", "built")
+	sha := gitIn(t, s.dir, "rev-parse", "HEAD")
+	note := filepath.Join(t.TempDir(), "table.md")
+	writeFile(t, note, "| claim | proof |\n|---|---|\n| it greets | "+wayEvidenceMarker+" |\n")
+	bundle := filepath.Join(t.TempDir(), "bundle")
+	if err := evidenceCmd([]string{"attach", "--repo", s.dir, "--commit", sha, "--out", bundle, "--name", "table", "--file", note}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	s.sub(adaID, "good", "claude-sonnet-5-5", soon(), "PASS "+sha)
+	s.must(append(workedArgs(adaID, "adversarial-review", "--reviewer", "agent-good"), "--evidence", bundle)...)
+	digest := wayFileSHA(t, filepath.Join(bundle, "evidence.json"))
+	if by := s.by(); len(by) != 1 || by[0].text("evidence_digest") != digest || by[0].text("reviewer") != "agent-good" {
+		t.Errorf("by: %s", s.version().get("stage").(*object).bytes())
+	}
+}
+
+// checkWorked, not the command line, decides what evidence_digest is: a caller's value is dropped.
+func TestWorkedEvidenceDigestIsNeverTakenAsGiven(t *testing.T) {
+	s := newWay(t)
+	s.must("stage", "1.1.0", "build", "--way", "flock")
+	flags := map[string]string{"evidence_digest": "forged", "commit": "forged", "harness": claude}
+	if err := checkWorked(readRoadmap(t, s.dir), s.dir, "1.1.0", flags); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := flags["evidence_digest"]; ok {
+		t.Error("the caller's evidence_digest was kept")
+	}
+	if _, ok := flags["commit"]; ok {
+		t.Error("the caller's commit was kept")
 	}
 }

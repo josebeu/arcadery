@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1088,6 +1090,11 @@ func writeAgyRole(dir, text string) error {
 // (which would pull Herdr's 95 KB AGENTS.md into every turn). Existing global permissions
 // from ~/.gemini/antigravity-cli/settings.json are preserved.
 func agySitterSettings(s sitter) string {
+	return agySitterSettingsForOS(s, runtime.GOOS == "windows")
+}
+
+// agySitterSettingsForOS is agySitterSettings with the OS's path rules given, so both can be tested anywhere.
+func agySitterSettingsForOS(s sitter, windows bool) string {
 	perms := map[string]any{}
 	if home, err := os.UserHomeDir(); err == nil {
 		raw, err := os.ReadFile(filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"))
@@ -1118,14 +1125,16 @@ func agySitterSettings(s sitter) string {
 		}
 	}
 	mount := func(dir string, writable bool) {
-		if strings.TrimSpace(dir) == "" {
+		// Checked before cleaning (so /tmp/.. is refused) and after (so the result is a folder).
+		dir = agyInputPath(dir, windows)
+		if !agyUsablePath(dir, windows) {
 			return
 		}
-		dir = filepath.Clean(dir)
-		if dir == "" || dir == "." || dir == string(os.PathSeparator) {
+		dir = cleanForOS(dir, windows)
+		if isRootPath(dir, windows) {
 			return
 		}
-		glob := filepath.Join(dir, "*")
+		glob := joinForOS(dir, "*", windows)
 		addRule("read_file(" + dir + ")")
 		addRule("read_file(" + glob + ")")
 		if writable {
@@ -1143,8 +1152,16 @@ func agySitterSettings(s sitter) string {
 		}
 		mount(filepath.Join(mineDir(), "bin"), false)
 		mount(askDir(), true)
-		if f := filepath.Clean(strings.TrimSpace(s.folder)); f != "" && f != "." && f != string(os.PathSeparator) {
-			mount(f+"-worktrees", true)
+		// A folder in a git checkout gets that checkout's worktrees. git runs only once the folder is
+		// known to be usable, and a folder outside git keeps its own name.
+		if f := agyInputPath(s.folder, windows); agyUsablePath(f, windows) {
+			root := cleanForOS(f, windows)
+			if top := agyRepoRoot(f, windows); agyUsablePath(top, windows) {
+				root = cleanForOS(top, windows)
+			}
+			if !isRootPath(root, windows) {
+				mount(root+"-worktrees", true)
+			}
 		}
 	}
 	perms["allow"] = allow
@@ -1153,6 +1170,122 @@ func agySitterSettings(s sitter) string {
 		return ""
 	}
 	return string(out)
+}
+
+// isRootPath reports whether path names a root: nothing is left once . and .. are resolved past the
+// volume (a drive, a share, a \\?\ or \\.\ device, or the Unix /), or the volume names only a server.
+// windows selects the Windows rules whatever the host, where / is read as \.
+func isRootPath(path string, windows bool) bool {
+	if !windows {
+		return len(resolveDots(strings.Split(path, "/"))) == 0
+	}
+	_, rest, whole := windowsVolume(strings.ReplaceAll(path, "/", `\`))
+	if !whole {
+		return true
+	}
+	return len(resolveDots(splitPathComponents(rest, true))) == 0
+}
+
+// windowsVolume splits a Windows path, with \ separators, into its volume and the rest: a drive,
+// a UNC share or a \\?\ or \\.\ device prefix (\\?\UNC\server\share is three parts). whole is
+// false for a prefix that names only a server, which is never a folder.
+func windowsVolume(p string) (vol, rest string, whole bool) {
+	if strings.HasPrefix(p, `\\?\`) || strings.HasPrefix(p, `\\.\`) {
+		parts := strings.SplitN(p[4:], `\`, 4)
+		n := 1
+		if strings.EqualFold(parts[0], "UNC") {
+			n = 3
+		}
+		if len(parts) < n || slices.Contains(parts[:n], "") {
+			return p, "", false
+		}
+		vol = p[:4] + strings.Join(parts[:n], `\`)
+		return vol, p[len(vol):], true
+	}
+	vol = volumeForOS(p, true)
+	if strings.HasPrefix(p, `\\`) && vol == "" {
+		return p, "", false
+	}
+	return vol, p[len(vol):], true
+}
+
+// resolveDots returns the names left once . and .. are applied; a .. past the top is dropped.
+func resolveDots(parts []string) []string {
+	var stack []string
+	for _, part := range parts {
+		switch part {
+		case "", ".":
+		case "..":
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		default:
+			stack = append(stack, part)
+		}
+	}
+	return stack
+}
+
+// cleanForOS cleans a path by the OS's rules: filepath.Clean on Unix; on Windows, \ separators with
+// any \\?\ or \\.\ prefix kept as it is (filepath.Clean does neither on a Unix host).
+func cleanForOS(path string, windows bool) string {
+	if !windows {
+		return filepath.Clean(path)
+	}
+	vol, rest, _ := windowsVolume(strings.ReplaceAll(path, "/", `\`))
+	sep := ""
+	if strings.HasPrefix(rest, `\`) {
+		sep = `\`
+	}
+	return vol + sep + strings.Join(resolveDots(splitPathComponents(rest, true)), `\`)
+}
+
+// joinForOS joins one name under dir, cleaned by the OS's rules.
+func joinForOS(dir, name string, windows bool) string {
+	if !windows {
+		return filepath.Join(dir, name)
+	}
+	return cleanForOS(dir+`\`+name, true)
+}
+
+// agyInputPath is a folder as it was given: trimmed, and with / read as \ for Windows.
+func agyInputPath(p string, windows bool) string {
+	p = strings.TrimSpace(p)
+	if windows {
+		p = strings.ReplaceAll(p, "/", `\`)
+	}
+	return p
+}
+
+// agyUsablePath is true for an absolute path, for the target OS, that is not a root.
+func agyUsablePath(p string, windows bool) bool {
+	return p != "" && isAbsForOS(p, windows) && !isRootPath(p, windows)
+}
+
+// agyRepoRoot is the checkout that Arcadery keeps worktrees beside (mine/workflow.go:2941): the
+// parent of a main checkout's .git; else the top level, which is a submodule's own or a linked
+// worktree's of a bare repo. It is "" when folder is not in git.
+func agyRepoRoot(folder string, windows bool) string {
+	common, err := git(folder, "rev-parse", "--git-common-dir")
+	if err != nil || common == "" {
+		return ""
+	}
+	if !isAbsForOS(common, windows) {
+		// Git counts ../ from where the folder really is, which a link to it doesn't show.
+		if real, err := filepath.EvalSymlinks(folder); err == nil && common != ".git" {
+			folder = real
+		}
+		common = joinForOS(folder, common, windows)
+	}
+	common = cleanForOS(common, windows)
+	if parts := splitPathComponents(common, windows); len(parts) > 0 && parts[len(parts)-1] == ".git" {
+		return cleanForOS(joinForOS(common, "..", windows), windows)
+	}
+	top, err := git(folder, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return ""
+	}
+	return top
 }
 
 func fileExists(path string) bool {

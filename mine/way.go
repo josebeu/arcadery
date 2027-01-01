@@ -501,12 +501,20 @@ func eachAnswer(path string, do func(a answered)) (first answered) {
 // checkWorked reads what `worked` is told against the conversations themselves, and fills in flags:
 // the session a mark stands for, the verdict and its commit.
 func checkWorked(r *object, folder, name string, flags map[string]string) error {
-	delete(flags, "commit") // read from the verdict below, never typed on its own
+	delete(flags, "commit")          // read from the verdict below, never typed on its own
+	delete(flags, "evidence_digest") // set below from the bundle, never typed
 	v, err := version(r, name)
 	if err != nil {
 		return err
 	}
 	st, _ := v.get("stage").(*object)
+	at := ""
+	if st != nil {
+		at = st.text("at")
+	}
+	if err := evidenceAsked(name, v, at, flags); err != nil {
+		return err
+	}
 	if st == nil {
 		return nil // worked says so
 	}
@@ -514,7 +522,7 @@ func checkWorked(r *object, folder, name string, flags map[string]string) error 
 	if err != nil {
 		return nil // the same
 	}
-	at, way, agent := st.text("at"), v.text("way"), flags["harness"]
+	way, agent := v.text("way"), flags["harness"]
 	if way == flockWay && contains(harnessSteps, at) {
 		want := stepHarness(r, at)
 		if agent == "" {
@@ -626,6 +634,45 @@ func checkWorked(r *object, folder, name string, flags map[string]string) error 
 		return fmt.Errorf("the test was of %s, and the review passed on %s: test that one", sha10(commit), sha10(st.text("reviewed")))
 	}
 	flags["verdict"], flags["commit"] = word, commit
+	if _, ok := flags["evidence"]; ok && word == "PASS" {
+		if err := evidenceChecked(folder, flags["evidence"], commit, flags); err != nil {
+			return fmt.Errorf("the review isn't recorded: %w", err)
+		}
+	}
+	return nil
+}
+
+// evidenceAsked refuses --evidence where nothing could check its bundle. Only a review's PASS is
+// checked, against the commit it passed, and a session or a mark is what says which review that is.
+func evidenceAsked(name string, v *object, at string, flags map[string]string) error {
+	dir, ok := flags["evidence"]
+	switch {
+	case !ok:
+		return nil
+	case dir == "":
+		return errors.New("--evidence needs the folder of the evidence")
+	case at != "review":
+		return fmt.Errorf("--evidence checks the PASS of a review, and %s is not in review", name)
+	case v.text("way") == "":
+		return fmt.Errorf("--evidence needs a version with a way, and %s has none", name)
+	case flags["session"] == "" && flags["mark"] == "":
+		return errors.New("--evidence needs --session or --mark, to say which review it checks")
+	}
+	return nil
+}
+
+// evidenceChecked lets a PASS of a review stand only if its evidence verifies for that commit, and
+// keeps the digest of the evidence file, not the folder or what the logs say.
+func evidenceChecked(folder, dir, commit string, flags map[string]string) error {
+	full, err := fullCommit(folder, commit)
+	if err != nil {
+		return err
+	}
+	digest, err := verifyEvidenceBundle(dir, full)
+	if err != nil {
+		return err
+	}
+	flags["evidence_digest"] = digest
 	return nil
 }
 

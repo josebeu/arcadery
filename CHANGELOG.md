@@ -4,6 +4,19 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
+### Added
+
+- Reviews can now work from a safe copy of the exact version being reviewed. `arcadery evidence snapshot` makes that copy without using the network or running anything that comes with the code, and leaves out your stashes and discarded work.
+- `arcadery evidence run` and `arcadery evidence attach` keep the results of checks a reviewer can't run, and `arcadery evidence verify` tells you if a result was changed or cut short by accident, or belongs to another version. A result is not saved when it contains a key or token in a format Arcadery recognizes. It can't recognize every password, so check what you share.
+- A passed review can record which evidence it was based on. This is optional, and only a fingerprint is kept in the roadmap.
+
+### Fixed
+
+- On Windows, a project at the top of a drive or a shared folder no longer gives Antigravity sessions access to a folder outside the project.
+- When a project's shepherd works in a subfolder, its Antigravity session now gets access to the project's own worktrees folder instead of one named after the subfolder.
+
 ## [1.2.2] - 2026-12-31
 
 ### Added
@@ -168,7 +181,8 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 - Codex is offered for reviews only. Builds and tests stay on the other agents, and the reason is shown if you try.
 - OpenCode in Barrage uses the local Qwen model on Splash. If Splash isn't running, Barrage says so before it starts.
 
-[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/josebeu/arcadery/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/josebeu/arcadery/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/josebeu/arcadery/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/josebeu/arcadery/compare/v1.1.0...v1.2.0

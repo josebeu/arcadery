@@ -76,6 +76,11 @@ The steps:
      `~/.config/herdr-app/mine/bin/arcadery ask ... --version <v>`, the ways out as options.
    - A BLOCKED or BROKEN stands: only the session that gave it can pass the same commit, else a new commit is reviewed.
    - The spec is wrong: `R stage <v> plan --why "..."`.
+   - Before that session starts, `~/.config/herdr-app/mine/bin/arcadery evidence snapshot --repo <worktree> --commit <sha> --json`
+     makes a copy of the commit it can read: give it the `dir` printed. Host-only checks (`herdr-app check`, process or loopback tests,
+     live probes) go through `arcadery evidence run --repo <worktree> --commit <sha> --out <folder> --name <id> --category <unit|gui-ipc|process|loopback|live-probe> -- <cmd>`
+     into a folder of their own, and give the reviewer that path too.
+   - On `PASS <commit>`, add `--evidence <folder>` to the `R worked` call: it verifies the folder for this commit and records its digest. Evidence is optional until 1.4.2.
    A thin gate is not a pass: for high risk, a review of a few minutes is read again by you, and repeated in a
    fresh session if it skipped the angles the change touches.
 4. **Test.** `R stage <v> test --commit <sha>`. A new session runs `test-as-user` on the same commit. Broken:

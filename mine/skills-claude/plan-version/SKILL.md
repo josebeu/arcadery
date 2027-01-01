@@ -15,14 +15,11 @@ draft specs ──► groom ──► challenge ──► ready ──► the pe
 1. **Mark it** as being planned: run `~/.config/herdr-app/mine/bin/arcadery roadmap planning <version>`, so the Roadmap shows Planning and nobody can press Plan a second time.
 2. **Groom** it with `groom-version`. Run `~/.config/herdr-app/mine/bin/arcadery roadmap order`: does it need something from another version, and does
    that belong in here?
-3. **Challenge**, always. Start one fresh subagent with `haiku` as its model. It reads only. Give it the specs and the code, not your reasoning, and this: "Find what
-   would make a capable builder deliver the wrong thing: contradictions, claims nobody can check, missing
-   failure cases, wrong statements about how the code works today, dependencies on other specs or versions that
-   `after` doesn't name, things it changes that `touches` doesn't name, a suggested solution
-   that won't work, a version that can't be rolled back alone. Quote the spec and show the evidence. If it is
-   sound, say so."
-4. **Close the gaps** yourself and have what changed challenged again. After two rounds, what is left is a
-   question for the person.
+3. **Challenge**, always — scaled by risk using [spec-angles.md](spec-angles.md):
+   - **Small risk** (all specs `risk: "small"`, single small concern): start 1 fresh read-only subagent on `haiku` covering the 5 `Always` angles in one pass.
+   - **Normal or high risk**: start fresh isolated read-only subagents in parallel on `haiku` (or `sonnet` for complex security/code angles) covering the 5 `Always` angles plus whichever `When the spec touches it` angles apply. Each gets only its own angle, the specs, and the repo — never your reasoning (Cold-Reader gets only the specs, zero chat history or notes).
+   - **Disprove & triage**: pass all merged findings (anonymized, without naming which angle raised each) plus the specs and repo to 1 fresh read-only subagent on `sonnet`. It refutes false positives/taste with evidence and classifies surviving confirmed items into: **Product / Scope decisions** (for the person via `~/.config/herdr-app/mine/bin/arcadery ask` — never silently drop their intent), **Blocking spec defects** (contradictions, code errors, ambiguities, missing failure cases/proofs, security holes), and **Minor / Advisory** (1 line each; never blocks `ready`).
+4. **Close blocking defects and re-challenge** only the angles that had blocking findings (plus a fresh check on edited sections), looping until **0 blocking findings** (cap at 3 rounds; anything unresolved after 3 rounds goes to the person).
 5. `~/.config/herdr-app/mine/bin/arcadery roadmap ready <version>`. It refuses drafts, blocked specs, and specs missing structured multi-line Markdown (`>300` chars needs `>=2` newlines + headings/bullets), uppercase RFC 2119 / RFC 8174 keywords (`MUST`, `MUST NOT`, `SHOULD`, `MAY`), `Definition of Done` (or `dod`), uppercase `GIVEN`/`WHEN`/`THEN` in `proof`, `solution`, `risk`, or `touches`.
 6. **Tell the person**, in a few lines: the goal, the specs, what it needs first, what moved or should be dropped, the risk, and
    any question: put those with `~/.config/herdr-app/mine/bin/arcadery ask`, options and your recommendation included. They start it with the version's Start button in the Roadmap

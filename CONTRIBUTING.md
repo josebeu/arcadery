@@ -23,7 +23,7 @@ Thank you for your interest in contributing to **Arcadery**.
 
    ```sh
    go vet -C mine .
-   go test -C mine ./...
+   go test -C mine -timeout 30m ./...
    go build -C mine -o bin/new . && mv mine/bin/new mine/bin/arcadery
    herdr-app check mods/arcadery
    herdr-app check mods/arcadery-sidebar
