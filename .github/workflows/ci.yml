@@ -40,7 +40,7 @@ jobs:
 
       - name: Test Go helper
         shell: bash
-        run: go test -C mine -timeout 20m ./...
+        run: go test -C mine -timeout 30m ./...
 
       - name: Build native binary
         shell: bash

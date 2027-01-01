@@ -28,6 +28,15 @@ for v in $(git rev-parse --local-env-vars 2>/dev/null); do
 done
 cd "$top" || exit 0
 
+# The notes every change reads first: they grow with each version, so say when it is time to cut them.
+notes_max=8000
+if [ -f AGENTS.local.md ]; then
+	notes_size=$(wc -c < AGENTS.local.md | tr -d ' ')
+	if [ "$notes_size" -gt "$notes_max" ]; then
+		echo "arcadery hook: warning: AGENTS.local.md is $notes_size bytes, over $notes_max. Cut it: what the manual or code says goes, detail moves to mine/notes" >&2
+	fi
+fi
+
 changed_go() {
 	grep -Eq '^mine/([^/]+\.go|go\.mod|go\.sum)$'
 }

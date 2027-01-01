@@ -53,6 +53,18 @@ Run inside a project folder or pass `--folder <path>`:
 - `arcadery workflow <version> [--folder <project>]` — Start or continue a Pipeline (`barrage`) run (`workflow status`, `workflow stop <v>`, `workflow dismiss <v>`).
 - `arcadery flow` — Print live pipeline stage routing, harnesses, models, effort levels, and isolation rules.
 
+## Evidence for Reviews
+
+A reviewer that can only read gets a snapshot of a commit and the host-only checks as evidence. The skills `solo`, `deliver` and `adversarial-review` use these commands.
+
+- `arcadery evidence snapshot --repo <dir> --commit <sha> [--base <ref>] [--out <dir>] [--json]` — Copy one commit into `<out>/repo` with `<out>/diff.patch`, with no network, no hooks or filters, and no submodule URLs from the commit. `--json` prints the `dir` to give a reviewer.
+- `arcadery evidence run --repo <dir> --commit <sha> --out <dir> --name <id> --category <unit|gui-ipc|process|loopback|live-probe> [--timeout <duration>] [--probe-bool <label>=<true|false>]... -- <cmd> [args...]` — Run a check on the clean commit into its own folder, keeping its exit code, log and hash in `evidence.json`.
+- `arcadery evidence attach --repo <dir> --commit <sha> --out <dir> --name <id> --file <path> [--category artifact]` — Add a file, such as a markdown table, to the evidence folder.
+- `arcadery evidence verify --dir <dir> --commit <sha> [--json]` — Check that the folder is whole, unchanged and for exactly this commit.
+- `arcadery evidence show --dir <dir> --commit <sha> [--name <id>] [--full]` — Print the checks for a reviewer. Each log is fenced as untrusted data and cut to its last 64 KiB unless `--full`.
+- `arcadery evidence prune [--max-age <duration>] [--json]` — Remove `arcadery-review-*` snapshot folders in the temp directory older than 24 hours, or older than `--max-age`.
+- `arcadery roadmap worked <version> --evidence <dir>` — With `--session` or `--mark`, on a `PASS <commit>` at review: verify the folder for that commit and record its `evidence_digest`, never its path or logs. Optional until 1.4.2.
+
 ## Decisions, Visibility & Utilities
 
 - `arcadery ask "<question>" [--why "<context>"] [--many] [--version <v>] --best "<opt>: <detail>" --option "<opt>: <detail>" [--and "..."]` — Present 1–4 structured multiple-choice questions to the user in Arcadery (`ask --list`, `ask --drop <id>`).

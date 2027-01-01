@@ -43,6 +43,12 @@ Two kinds of proof need more, or the review finds the gaps one round at a time:
 - **An open set** (what people write in their own words, any language, any file): a list of words or cases can't
   prove it. The spec stays `blocked` until the person picks the approach.
 
+Before setting `status` to `pending`:
+- Include concrete **Good vs Bad** examples in `description`.
+- Leave zero unresolved placeholders (`TBD`, `TODO`, open questions).
+- Specify exact CLI flags, defaults, exit codes, and JSON schemas so a cold reader cannot build two incompatible implementations.
+- Chain same-version specs that edit the same files via `after`.
+
 Then set `status` to `pending`, or `blocked` with its `blocker`.
 
 ## Where one version ends

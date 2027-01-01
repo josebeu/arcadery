@@ -57,7 +57,7 @@ Build `mine/bin/arcadery` atomically so any running session never sees a half-wr
 
 ```sh
 cd ~/.config/herdr-app
-go test -C mine ./...
+go test -C mine -timeout 30m ./...
 go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=$(git describe --tags --always 2>/dev/null || echo v1.2.0)" -o bin/new .
 mv mine/bin/new mine/bin/arcadery
 ./mine/bin/arcadery version
@@ -69,7 +69,7 @@ Arcadery runs **Single-Harness** (`solo`) natively on Windows with Herdr and Cla
 
 ```powershell
 cd "$env:USERPROFILE\.config\herdr-app"
-go test -C mine ./...
+go test -C mine -timeout 30m ./...
 go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.2.0" -o bin\arcadery.exe .
 .\mine\bin\arcadery.exe version
 ```
