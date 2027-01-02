@@ -1395,7 +1395,7 @@ var noCodex = map[string]string{
 
 // stepHarness is the harness a step runs on: the project's own choice in the top-level
 // "harness" object, else mine/on. Test never runs on Grok or OpenCode (test-as-user needs
-// Chrome, which they lack here) and Codex only reviews (noCodex): those steps fall back to
+// Chrome, which they lack here), Codex only reviews (noCodex) and Vibe runs no step yet: those steps fall back to
 // Claude Code. A step reads it when it starts: changing it during a run affects the next step
 // started, not one running.
 func stepHarness(r *object, step string) string {
@@ -1405,7 +1405,7 @@ func stepHarness(r *object, step string) string {
 			h = v
 		}
 	}
-	if step == "test" && (h == grokCLI || h == opencodeCLI) || h == codexCLI && noCodex[step] != "" {
+	if h == vibeCLI || step == "test" && (h == grokCLI || h == opencodeCLI) || h == codexCLI && noCodex[step] != "" {
 		return claude
 	}
 	return h

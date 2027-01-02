@@ -69,6 +69,15 @@ func precedes(a, b string) bool {
 	}) < 0
 }
 
+// extraPat is an extra release after X.Y.Z, such as 1.3.1-2. SemVer puts it before X.Y.Z; here it
+// comes after, the one place where the order isn't SemVer's. Nothing else gets that exception.
+var extraPat = regexp.MustCompile(`^(\d+\.\d+\.\d+)-[1-9]\d*$`)
+
+func extraOf(extra, version string) bool {
+	m := extraPat.FindStringSubmatch(extra)
+	return m != nil && m[1] == version
+}
+
 var releasedPat = regexp.MustCompile(`^## \[([^\]]+)\] - (\d{4}-\d{2}-\d{2})(?: \[YANKED\])?$`)
 
 // Every released CHANGELOG heading and every v* tag is a SemVer 2.0.0 version, and the headings go
@@ -86,6 +95,10 @@ func TestSemanticVersioning(t *testing.T) {
 		}
 	}
 
+	if !extraOf("1.3.1-2", "1.3.1") || extraOf("1.3.1-2", "1.3.2") || extraOf("1.3.1-rc.1", "1.3.1") || extraOf("1.3.1", "1.3.1-2") {
+		t.Error("an extra release comes after its own X.Y.Z only")
+	}
+
 	last, n := "", 0
 	for _, line := range strings.Split(repoText(t, "CHANGELOG.md"), "\n") {
 		if !strings.HasPrefix(line, "## ") || line == "## [Unreleased]" {
@@ -96,7 +109,7 @@ func TestSemanticVersioning(t *testing.T) {
 			t.Errorf("CHANGELOG.md: %q is no released SemVer heading", line)
 			continue
 		}
-		if last != "" && !precedes(m[1], last) {
+		if last != "" && !precedes(m[1], last) && !extraOf(last, m[1]) {
 			t.Errorf("CHANGELOG.md: %s is below %s and isn't lower", m[1], last)
 		}
 		last, n = m[1], n+1

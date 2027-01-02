@@ -417,7 +417,7 @@ func shepherdOf(folder string) (s sitter, ok bool) {
 
 // talkID is the shepherd's own conversation on a harness, or "". Unlike next() it makes none.
 func (s sitter) talkID(agent string) string {
-	file := map[string]string{claude: ".session", grokCLI: ".grok", opencodeCLI: ".opencode-session"}[agent]
+	file := map[string]string{claude: ".session", grokCLI: ".grok", opencodeCLI: ".opencode-session", vibeCLI: ".vibe-session"}[agent]
 	if file == "" {
 		return s.findID(agent)
 	}

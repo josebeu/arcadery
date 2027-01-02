@@ -72,6 +72,8 @@ func sessionTokens(agent, id string, from, to time.Time) tokenCount {
 		return grokSessionTokens(id, from, to)
 	case opencodeCLI:
 		return opencodeSessionTokens(id, from, to)
+	case vibeCLI:
+		return tokenCount{Unread: true}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

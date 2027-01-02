@@ -206,6 +206,8 @@ func TestReleaseTagIsExact(t *testing.T) {
 		{"workflow_dispatch", "main", "false", "v1.2.0", "tag=v1.2.0\npublish=true\nref=refs/tags/v1.2.0\n"},
 		{"workflow_dispatch", "main", "true", "", "tag=dev-aaaaaaa\npublish=false\nref=" + sha + "\n"},
 		{"workflow_dispatch", "main", "true", "v1.3.0", "tag=v1.3.0\npublish=false\nref=" + sha + "\n"},
+		{"push", "v1.2.0-2", "", "", "tag=v1.2.0-2\npublish=true\nref=refs/tags/v1.2.0-2\n"},
+		{"push", "v1.2.0-0", "", "", ""},
 		{"push", "v1.2", "", "", ""},
 		{"push", "v1.2.0-rc.1", "", "", ""},
 		{"push", "v01.2.0", "", "", ""},
@@ -293,9 +295,10 @@ func TestReleasePublishes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	tag := "v1.2.0"
 	with := func(run string, answers ...ghAnswer) (string, string, string, error) {
 		bin, calls := fakeGH(t, answers)
-		printed, outputs, err := runStep(t, dir, run, map[string]string{"TAG": "v1.2.0",
+		printed, outputs, err := runStep(t, dir, run, map[string]string{"TAG": tag,
 			"PATH": bin + string(os.PathListSeparator) + os.Getenv("PATH")})
 		return printed, outputs, calls(), err
 	}
@@ -324,6 +327,12 @@ func TestReleasePublishes(t *testing.T) {
 	want := "release create v1.2.0 dist/SHA256SUMS.txt dist/a.tar.gz dist/b.zip --verify-tag --title Arcadery v1.2.0 --generate-notes\n"
 	if err != nil || calls != want {
 		t.Errorf("%v, called %q, want %q\n%s", err, calls, want, printed)
+	}
+	// An extra release never becomes the latest: installed copies can't read its number.
+	tag = "v1.2.0-2"
+	printed, _, calls, err = with(script(t, step(t, release, "Publish GitHub Release")), ghAnswer{Args: "release create"})
+	if err != nil || !strings.HasSuffix(calls, "--generate-notes --latest=false\n") {
+		t.Errorf("%v, called %q\n%s", err, calls, printed)
 	}
 }
 

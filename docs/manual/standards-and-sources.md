@@ -10,7 +10,7 @@ Each badge is the latest result on `main` of the check below; the release badge 
 
 | Standard | What we check | Job that proves it | What it does not cover |
 | --- | --- | --- | --- |
-| Semantic Versioning 2.0.0 | Released `CHANGELOG.md` headings and `v*` tags are SemVer versions; headings go from highest to lowest. | `Semantic Versioning` | Whether a change got the right major, minor or patch number. |
+| Semantic Versioning 2.0.0 | Released `CHANGELOG.md` headings and `v*` tags are SemVer versions; headings go from highest to lowest. One exception: an extra release `X.Y.Z-N` comes after `X.Y.Z`. | `Semantic Versioning` | Whether a change got the right major, minor or patch number. |
 | Keep a Changelog 1.1.0 | The structure of `CHANGELOG.md`: `[Unreleased]`, dated version headings, the six change groups, version links. | `Keep a Changelog` | Whether the entries are complete or well written. |
 | RFC 2119 and 8174 | `arcadery roadmap ready` refuses a spec without uppercase requirement words (the same test covers its Given-When-Then and Definition of Done checks). | `RFC 2119 and 8174` | Whether Arcadery's own documents use the words correctly. |
 | Agent Skills | Frontmatter of the shipped `SKILL.md` files against the specification's fields. | `Agent Skills` | Not a run of the reference validator `skills-ref`, which refuses the two extra Claude Code fields allowed here (`argument-hint`, `disable-model-invocation`). |

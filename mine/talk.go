@@ -28,8 +28,8 @@ type turn struct {
 }
 
 func talkFiles(agent, id string) []string {
-	if agent == opencodeCLI {
-		return nil // OpenCode keeps its conversations in SQLite; turnsOf reads them through the CLI.
+	if agent == opencodeCLI || agent == vibeCLI {
+		return nil // OpenCode keeps its conversations in SQLite, Vibe in many files each: turnsOf reads both.
 	}
 	home, _ := os.UserHomeDir()
 	found, _ := filepath.Glob(filepath.Join(home, map[string]string{
@@ -267,6 +267,9 @@ func turnsOf(agent, id string) []turn {
 	if agent == opencodeCLI {
 		return opencodeTurns(id)
 	}
+	if agent == vibeCLI {
+		return vibeTurns(id)
+	}
 	files := talkFiles(agent, id)
 	if len(files) == 0 && agent == grokCLI {
 		turns, _ := grokSQLiteTurns(id)
@@ -394,6 +397,8 @@ func talked(agent, id string) bool {
 		return grokTalked(id)
 	case opencodeCLI:
 		return opencodeTalked(id)
+	case vibeCLI:
+		return vibeTalked(id)
 	}
 	return id != "" && len(talkFiles(agent, id)) > 0
 }

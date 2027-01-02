@@ -4,6 +4,13 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.3.1-2] - 2027-01-02
+
+### Added
+
+- Pan and the shepherds can run on Mistral Vibe (`vibe`): press its name in the bottom bar, or run `arcadery on vibe`. Their conversation comes along, as on the other harnesses. Build, review and test steps don't run on Vibe yet and go to Claude Code instead, and the bar shows no usage limits for it.
+- A release can be numbered `X.Y.Z-N`, an extra one after `X.Y.Z`. It is never offered as an update: download it by hand. Strict Semantic Versioning would put it before `X.Y.Z`.
+
 ## [1.3.1] - 2027-01-01
 
 ### Added
@@ -200,7 +207,8 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 - Codex is offered for reviews only. Builds and tests stay on the other agents, and the reason is shown if you try.
 - OpenCode in Barrage uses the local Qwen model on Splash. If Splash isn't running, Barrage says so before it starts.
 
-[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.3.1-2...HEAD
+[1.3.1-2]: https://github.com/josebeu/arcadery/compare/v1.3.1...v1.3.1-2
 [1.3.1]: https://github.com/josebeu/arcadery/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/josebeu/arcadery/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/josebeu/arcadery/compare/v1.2.1...v1.2.2
