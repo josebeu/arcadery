@@ -55,7 +55,7 @@ Designed for structured software and AI engineering: SDLC-native, spec-driven, h
 </div>
 
 > [!IMPORTANT]
-> **Beta — Self-evolving, closed-loop software:** Arcadery is currently in **Beta** and not yet feature-complete. Its long-term direction is a recursive self-improving (RSI) engineering system — in the spirit of AlphaEvolve and next-generation self-evolving harnesses (Harness2) — built exclusively by Arcadery in a closed loop where each version plans, builds, reviews, tests, and ships the next. If you are against AI-built software, this is not a happy repository for you.
+> **Beta — AI-built, L4/L5 spec-driven delivery:** Arcadery is in **Beta** and not yet feature-complete. Built as an all-in-one harness engineering ecosystem to end slop and vibe coding, it moves software delivery toward **L4 (spec-driven execution)** and **L5 (dark factory / lights-out verification)** — following Dan Shapiro's Five Levels, [StrongDM's Software Factory](https://factory.strongdm.ai/), and recursive agent harnessing ([Harness²](https://arxiv.org/abs/2610.14224)). Every version is planned, built, reviewed, tested, and shipped by AI agents in a closed loop. Just as some projects enforce a strict "no AI" policy, Arcadery enforces the inverse: **no anti-AI gatekeeping** — if you refuse to work with AI-built software, this is not the repository for you.
 
 ---
 
@@ -100,7 +100,7 @@ done
 
 # 3. Build the native Go CLI atomically
 cd ~/.config/herdr-app
-go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.2.0" -o bin/new .
+go build -C mine -trimpath -ldflags="-s -w -X main.buildVersion=v1.3.1" -o bin/new .
 mv mine/bin/new mine/bin/arcadery
 
 # 4. Scaffold Pan's workspace and connect harness status lines + managed skills (zero symlinks)
@@ -221,16 +221,19 @@ What the Go helper enforces, and what CI checks. Scope and limits of each: [docs
 
 ### Research, Decisions &amp; Inspiration
 
+- [StrongDM Software Factory](https://factory.strongdm.ai/) &amp; Dan Shapiro's **Five Levels** — L4 spec-driven execution and L5 dark-factory software delivery, replacing manual diff-skimming and vibe coding with provable specs, automated verification, and deterministic guardrails.
+- [arXiv:2610.14224 — Harness²: Recursive Agent Harnessing for an Open World](https://arxiv.org/abs/2610.14224) ([google-research/harness2](https://github.com/google-research/harness2)) — Evolving the execution harness (skills, guardrails, tools, and orchestration loops) across tasks rather than relying on static prompts.
 - [Anthropic Engineering — Harness Design for Long-Running Application Development](https://www.anthropic.com/engineering/harness-design-long-running-apps) — Shaped Arcadery's deterministic stage gating, independent evaluation, and file-based handover discipline.
 - [Unhobbling Agent Harnesses](https://claude.dev/blog/unhobbling-agent-harnesses) — Guided per-step minimal isolation so workers load only the skills and MCP tools their step needs.
-- [arXiv:2604.21282 — Strategic Heterogeneous Multi-Agent Architecture for Cost-Effective Code Vulnerability Detection](https://arxiv.org/abs/2604.21282) — Multi-angle expert analysis paired with low-cost adversarial verification.
-- [arXiv:2602.17875 — MultiVer: Zero-Shot Multi-Agent Vulnerability Detection](https://arxiv.org/abs/2602.17875) — Multi-dimensional review ensembles and precision/recall trade-offs.
+- [arXiv:2608.18167 — Adversarial Review: Structured Disagreement for Grounded Agentic Code Review](https://arxiv.org/abs/2608.18167) — Grounded, citation-backed reviewer–critic disagreement to prevent critic capitulation and false consensus.
 - [arXiv:2604.19049 — Refute-or-Promote: An Adversarial Stage-Gated Multi-Agent Review Methodology](https://arxiv.org/abs/2604.19049) — Adversarial disprover stage gating before escalating findings.
+- [arXiv:2602.17875 — MultiVer: Zero-Shot Multi-Agent Vulnerability Detection](https://arxiv.org/abs/2602.17875) — Multi-dimensional review ensembles; v2 (*Recall Without Discrimination*) showed naive union voting drives high false-positive rates on paired fixed code, motivating Arcadery's independent disprover stage rather than union voting.
+- [arXiv:2604.21282 — Strategic Heterogeneous Multi-Agent Architecture for Cost-Effective Code Vulnerability Detection](https://arxiv.org/abs/2604.21282) — Multi-angle expert analysis paired with low-cost adversarial verification (evaluated on synthetic NIST Juliet single-function C/C++ cases).
 - [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) — Multi-angle review and compounding post-release learning loops.
 - [mattpocock/skills](https://github.com/mattpocock/skills) — Atomic, composable engineering and review skills.
 - [genkovich/sdd](https://github.com/genkovich/sdd) — Gated spec-driven development with test-first execution.
 - [Herdr](https://herdr.dev) ([herdrdev/herdr](https://github.com/herdrdev/herdr), [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app)) — The native Rust/GPUI desktop agent host Arcadery extends.
-- **Arcadery Empirical Review Benchmark (`ARC-039`)** — Measured 5-angle adversarial review + disprover against a single reviewer (5/5 bugs caught at ~10.6x token ratio on small single-file diffs), driving Arcadery's risk-scaled review policy.
+- **Arcadery Empirical Review Pilot (`ARC-039`)** — Small-diff pilot (5 planted bugs, 3 benign decoys, 0 false alarms): 1 ordinary reviewer matched 5-angle + disprover at ~10.6x fewer uncached input tokens, motivating Arcadery's risk-scaled policy to skip multi-angle fan-out on small, low-risk diffs.
 
 ---
 
@@ -267,7 +270,7 @@ Run via `mine/bin/arcadery` (full flag reference in [docs/manual/cli-reference.m
 - `arcadery workflow <version> [--folder <path>]` — Run, inspect (`status`), `stop`, or `dismiss` a Pipeline run.
 - `arcadery flow` — Inspect live pipeline routing, harnesses, models, and isolation rules.
 - `arcadery ask` — Put structured decisions with options to the user in the UI.
-- `arcadery on <agent>` — Move Pan and the shepherds between `claude`, `agy`, `codex`, `grok`, and `opencode`.
+- `arcadery on <agent>` — Move Pan and the shepherds between `claude`, `agy`, `codex`, `grok`, `opencode`, and `vibe`.
 - `arcadery check-clean` — Verify tracked files contain no private paths, secrets, or upstream Herdr files.
 - `arcadery docs-check` — Verify canonical `docs/` structure, kebab-case naming, relative links/anchors, and media limits.
 
