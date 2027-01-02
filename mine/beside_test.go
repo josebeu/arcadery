@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -696,6 +697,7 @@ func TestBesideNonOriginRemoteAndMultipleRemotes(t *testing.T) {
 	s := newBeside(t)
 	bare := filepath.Join(t.TempDir(), "remote.git")
 	gitIn(t, t.TempDir(), "init", "--bare", "-q", bare)
+	gitIn(t, bare, "symbolic-ref", "HEAD", "refs/heads/main") // whatever this computer calls a first branch
 	gitIn(t, s.dir, "remote", "add", "upstream", bare)
 	gitIn(t, s.dir, "push", "-q", "upstream", "main")
 	gitIn(t, s.dir, "fetch", "-q", "upstream")
@@ -750,9 +752,11 @@ func TestBesideNonMainDefaultBranch(t *testing.T) {
 
 func TestBesideTrailingSpaceFileAndMissingTestCommitAndOldBlocked(t *testing.T) {
 	s := newBeside(t)
-	bad := s.branch("space", "main", map[string]string{"b.go": "b\n", "b.go ": "sneaky\n"})
-	s.built(bad)
-	s.refuses("b.go ", "stage", "1.2.0", "review", "--commit", bad)
+	if runtime.GOOS != "windows" { // it drops a space at the end of a name
+		bad := s.branch("space", "main", map[string]string{"b.go": "b\n", "b.go ": "sneaky\n"})
+		s.built(bad)
+		s.refuses("b.go . Undo that", "stage", "1.2.0", "review", "--commit", bad)
+	}
 
 	a := s.branch("two", "main", map[string]string{"b.go": "b1\n"})
 	s.built(a)
