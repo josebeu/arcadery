@@ -9,6 +9,7 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 ### Added
 
 - Pan and the shepherds can run on Mistral Vibe (`vibe`): press its name in the bottom bar, or run `arcadery on vibe`. Their conversation comes along, as on the other harnesses. Build, review and test steps don't run on Vibe yet and go to Claude Code instead, and the bar shows no usage limits for it.
+- A release can be numbered `X.Y.Z-N`, an extra one after `X.Y.Z`. It is never offered as an update: download it by hand. Strict Semantic Versioning would put it before `X.Y.Z`.
 
 ## [1.3.1] - 2027-01-01
 
