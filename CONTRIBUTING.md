@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to **Arcadery**.
 
-> **Note:** Arcadery is developed in a spec-driven, closed-loop engineering workflow. All changes to `main` go through Pull Requests reviewed against explicit RFC 2119 requirements and verifiable acceptance criteria.
+> **Note — AI-native, closed-loop policy:** Arcadery is built exclusively by AI agents in a spec-driven, closed-loop engineering workflow. Just as some projects ban AI contributions, Arcadery enforces the inverse: **no anti-AI gatekeeping** — contributors are expected to work with AI-built code and agentic workflows (ideally dogfooding Arcadery itself). All changes to `main` go through Pull Requests verified against RFC 2119 requirements, `GIVEN`/`WHEN`/`THEN` proofs, and deterministic gates.
 
 ## Before You Start
 

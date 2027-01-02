@@ -29,7 +29,7 @@ Both Delivery step cards and the Step Configuration modal display a **Skill Audi
 
 - Checks selected skills for missing workflow contracts (such as verdict format or stage recording) and read-only boundary conflicts on review/test steps.
 - Negation-aware scanning avoids false positives on rules that prohibit edits (for example, "never edit files" or "must not commit").
-- Advisory only — never blocks saving your configuration.
+- Advisory only — never blocks saving your configuration. It is a heuristic static text check and does **not** certify helper `scripts/` payloads, hidden Unicode smuggling, or runtime behavior of third-party skills.
 
 ## Start Risk Warnings & Re-Arming Acknowledgments
 
