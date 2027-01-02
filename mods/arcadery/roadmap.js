@@ -10,10 +10,12 @@ import { node, shownView } from "./agents.js";
 import { led, shepherdOf } from "./leads.js";
 import { cancelOrder, forget, noteOf, order, planState, recoverState, startState } from "./send.js";
 import { askPill, decisions } from "./asks.js";
-import { RunnerControls, StartBox, hasRunner, runOf, stageBadge } from "./runner.js";
-import { FLOW, STAGE_INDEX, publishStage, stageSignature, unmet, stageOf, watchRoadmap } from "./stage.js";
+import { RunnerControls, StartBox, runOf, stageBadge } from "./runner.js";
+import { linesFor, planLook, planShows, readStartMode, refreshStartable, retryStartable, startLook, startShows } from "./order.js";
+import { FLOW, STAGE_INDEX, publishStage, stageSignature, stageOf, watchRoadmap } from "./stage.js";
+import { drawAgain, drawn } from "./drawing.js";
 import { helper, samePath } from "./env.js";
-import { EDGE, GLASS, GLASS_STRONG, LINE, button, display, label, mono, openModeLabelDialog, openRiskWarningDialog, openStepConfigDialog, veil, well } from "./ui.js";
+import { EDGE, GLASS, GLASS_STRONG, LINE, button, display, label, mono, openModeLabelDialog, openRiskWarningDialog, openStepConfigDialog, veil, well, relations } from "./ui.js";
 
 const FILE = "roadmap.json", RAIL = 21, INSET = 40;
 const SPEC = { complete: "Done", in_progress: "In progress", blocked: "Blocked", pending: "To do", draft: "Draft" };
@@ -21,6 +23,9 @@ const ORDER = ["complete", "in_progress", "blocked", "pending", "draft"];
 const list = (x) => Array.isArray(x) ? x : [];
 const isHttpUrl = (u) => typeof u === "string" && /^https?:\/\/\S+$/.test(u);
 const shown = () => { const panel = node("panel"); return Boolean(panel) && !panel.hidden && node("panel-body")?.active === "roadmap"; };
+// One line under a version: plain text that wraps, with its full text as the tooltip.
+const infoLine = (key, text, color, tip) => div().id(key).text_size(11.5).line_height("16px").text_color(color).whitespace_normal().child(text)
+  .when(Boolean(tip), (el) => el.tooltip(tip));
 const tone = (t, status) => ({ complete: t.done, in_progress: t.working, blocked: t.blocked, draft: veil("18") })[status] ?? veil("2e");
 
 export default class Roadmap {
@@ -41,6 +46,7 @@ export default class Roadmap {
     this.whyInput = InputState.new({ placeholder: "Why? (optional)" });
     this.titleInput.on("submit", (_e, cx) => this.submitIdea(cx));
     this.whyInput.on("submit", (_e, cx) => this.submitIdea(cx));
+    drawAgain(this, cx);
     // Besides the watch, in case it misses one.
     if (!checking()) cx.timer.every(5_000, (cx) => { if (window()?.visible && shown()) this.read(cx); });
   }
@@ -190,7 +196,9 @@ export default class Roadmap {
     order({ folder: this.folder, version, term: shepherdOf(this.folder), name: name === "Shepherd" ? "the shepherd" : name, skill }, cx);
   }
 
-  render(cx) {
+  render(cx) { return drawn(this, () => this.draw(cx)); }
+
+  draw(cx) {
     const t = theme(), space = spaces().find((s) => s.active);
     this.follow(cx, shownView() === "pan-view" ? `${appHome()}/mine/pan` : space && !space.machine && space.folder ? space.folder.replace(/\/+$/, "") : null);
     const vis = Boolean(window()?.visible);
@@ -210,17 +218,24 @@ export default class Roadmap {
       : this.state === "broken" ? note("The roadmap can't be read", "roadmap.json isn't valid. The project's shepherd can fix it.")
         : note("No roadmap yet", "Ask the project's shepherd to build one. It shows up here by itself."));
 
+    // The answer Start reads is asked again when roadmap.json, a runner or the mode changed (order.js).
+    readStartMode();
+    const folderNow = this.folder;
+    refreshStartable(folderNow, this.text, cx, () => this.folder === folderNow);
+    // Looked up once for all rows: each look goes through every terminal, with its whole start command, and the
+    // app cuts a render off after about a quarter of a second.
+    this.lead = { name: this.leadName(), term: shepherdOf(this.folder) };
+    this.asks = decisions().filter((x) => x.folder?.replace(/\/+$/, "") === this.folder);
     const versions = list(map.versions), by = (status) => versions.filter((v) => v.status === status);
     const isJira = map.kind === "jira";
     // Ahead, in version order: "planned" and "proposed" are old labels, not an order. The first one is next.
     const ahead = versions.filter((v) => v.status === "planned" || v.status === "proposed");
     const next = ahead.slice(0, 1), proposed = ahead.slice(1), past = by("released").reverse();
-    const hasRunning = versions.some((v) => v.stage?.at) || hasRunner(this.folder);
     const first = next[0] ?? proposed[0];
     const all = this.open("shipped", false);
     const section = (name, items) => items.length ? [v_flex().w_full().flex_none().pt(14)
       .child(h_flex().px(16).pb(4).gap(8).items_center().text_color(t.dim).child(label(name)).child(mono(items.length)))
-      .children(items.map((v, i) => this.version(t, v, i < items.length - 1, v === first, hasRunning, cx)))] : [];
+      .children(items.map((v, i) => this.version(t, v, i < items.length - 1, v === first, cx)))] : [];
 
     const jiraGroups = () => {
       const epicsByKey = new Map(list(map.epics).map((e) => [e.key, e]));
@@ -253,7 +268,7 @@ export default class Roadmap {
               .child(mono("↗", 11).text_color(t.dim))))
             .child(mono(g.items.length, 11).flex_none().text_color(t.dim))
             .child(chevron(t, expanded)))
-          .when(expanded, (el) => el.children(g.items.map((v, i) => this.version(t, v, i < g.items.length - 1, v === first, hasRunning, cx))));
+          .when(expanded, (el) => el.children(g.items.map((v, i) => this.version(t, v, i < g.items.length - 1, v === first, cx))));
       });
     };
 
@@ -266,7 +281,7 @@ export default class Roadmap {
           ...(past.length ? [h_flex().id("roadmap-shipped").mx(8).mt(14).px(8).h(28).gap(8).flex_none().items_center().rounded(6).cursor_pointer()
             .text_color(t.dim).hover((x) => x.bg(GLASS)).on_click((_e, cx) => this.turn("shipped", false, cx))
             .child(label("Shipped")).child(mono(past.length)).child(div().flex_1()).child(chevron(t, all))] : []),
-          ...(all ? past.map((v, i) => this.version(t, v, i < past.length - 1, false, hasRunning, cx)) : []),
+          ...(all ? past.map((v, i) => this.version(t, v, i < past.length - 1, false, cx)) : []),
         ]));
   }
 
@@ -339,22 +354,31 @@ export default class Roadmap {
   }
 
   // A version on the line: its name, stage or Start button, a block to each spec, and the specs once opened.
-  version(t, v, more, lead, hasRunning, cx) {
+  version(t, v, more, lead, cx) {
     const specs = list(v.specs), id = `v${v.version}`, st = stageOf(v);
     const start = v.status === "current" || Boolean(st) || Boolean(v.ready) || lead || specs.some((s) => s.status === "in_progress"), open = this.open(id, start);
     const done = specs.filter((s) => s.status === "complete").length, now = v.status === "current";
-    const first = unmet(list(this.map?.versions), v);
-    const ask = decisions().find((x) => x.version === v.version && x.folder?.replace(/\/+$/, "") === this.folder);
+    const ask = this.asks.find((x) => x.version === v.version);
     const run = runOf(this.folder, v.version), badge = st ? stageBadge(t, this.folder, v.version, st) : null;
-    const leadName = this.leadName();
-    const term = shepherdOf(this.folder);
+    const { name: leadName, term } = this.lead;
     const runner = this.runner.view(t, `roadmap-${id}`, this.folder, v.version, st?.waiting, st, { way: v.way || st?.way, term, leadName, harness: term?.program?.key ?? null });
     const ahead = v.status === "planned" || v.status === "proposed", planning = !st && ahead ? planState(this.folder, v) : null;
     const startingOrder = !st && ahead ? startState(this.folder, v) : null;
-    const canStart = v.ready === true && !st && !planning && !startingOrder && !run?.continue && !hasRunning && !first.length && ahead;
+    const folder = this.folder;
+    const startOn = startShows({ status: v.status, ready: v.ready === true, begun: Boolean(st || run?.alive), busy: Boolean(planning || startingOrder), continueOn: Boolean(run?.continue) });
+    // What Start says, and the lines under the version: the answer decides both (order.js).
+    const look = startLook(folder, v.version, { show: startOn }), lines = linesFor(folder, v.version, look.reasons);
+    // Its status line, with Try again when the answer failed; then the reasons and the lines, once opened.
+    const status = look.show && Boolean(look.text) && (open || look.retry) ? h_flex().w_full().gap(8).items_center()
+      .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(look.retry ? t.blocked : t.muted).child(look.text))
+      .when(look.retry, (x) => x.child(button(t, `roadmap-startable-retry-${id}`, "Try again", (cx) => retryStartable(this.folder, this.text, cx, () => this.folder === folder), { tip: "Asks again whether it can start" })))
+      : null;
+    const info = open ? look.reasons.map((r, i) => infoLine(`roadmap-reason-${id}-${i}`, r, t.blocked)) : [];
+    const stageMark = st ? mono(badge.text, 11).id(`roadmap-stage-${id}`).min_w(0).truncate().text_color(badge.color).when(Boolean(badge.tip), (x) => x.tooltip(badge.tip)) : null;
     const dot = st ? badge.color : now ? t.accent : v.status === "released" ? t.done : null;
     // The next version, and any later one once opened: Plan until it is ready, then Start.
-    const canPlan = !st && !planning && v.ready !== true && (lead || open) && ahead;
+    const offerPlan = !planning && planShows({ status: v.status, ready: v.ready === true, begun: Boolean(st || run?.alive) });
+    const planned = offerPlan ? planLook(folder, v.version) : null, canPlan = Boolean(planned?.show);
     const confirming = this.starting.version === v.version && !planning && !startingOrder;
     const note = noteOf(this.folder, v);
     const recoverOrder = st ? recoverState(this.folder, v) : null;
@@ -364,21 +388,20 @@ export default class Roadmap {
       .child(div().absolute().left(RAIL - 4).top(13).size(9).rounded(5).bg(dot ?? t.surface).border(1).border_color(dot ?? t.idle))
       .child(v_flex().id(`roadmap-row-${id}`).ml(INSET - 8).mr(8).px(8).py(7).gap(6).rounded(8).cursor_pointer().hover((x) => x.bg(GLASS))
         .accessibility_label(`${v.version} ${v.name ?? ""}, ${done} of ${specs.length} done`).on_click((_e, cx) => this.turn(id, start, cx))
-        .child(h_flex().w_full().gap(8).items_center()
-          .child(mono(v.version, 12).flex_none().text_color(st ? badge.color : now ? t.accent : t.muted))
-          .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(v.status === "proposed" ? t.muted : t.foreground).child(String(v.name ?? "")))
+        .child(h_flex().w_full().gap(8).items_center().when(open, (el) => el.flex_wrap()) // so a narrow panel breaks no word
+          .child(mono(v.version, 12).flex_none().when(open, (el) => el.self_start().line_height("18px")).text_color(st ? badge.color : now ? t.accent : t.muted))
+          .child((open ? div().flex_1().min_w(88).whitespace_normal().line_height("18px") : div().flex_1().min_w(0).truncate()).text_size(13).text_color(v.status === "proposed" ? t.muted : t.foreground).child(String(v.name ?? "")))
           .when(isHttpUrl(v.url), (el) => el.child(h_flex().id(`roadmap-jira-${id}`).h(20).px(5).flex_none().items_center().rounded(4).cursor_pointer()
             .hover((x) => x.bg(GLASS_STRONG)).tooltip("Open in Jira")
             .on_click((_e, cx) => { cx.stop_propagation(); exec(helper(), ["open", v.url]).catch(() => null); })
             .child(mono("↗", 11).text_color(t.dim))))
-          .when(Boolean(st), (el) => el.child(mono(badge.text, 10.5).flex_none().px(5).py(1).rounded(4)
-            .bg(badge.color + "26").text_color(badge.color)))
-          .when(canPlan, (el) => el.child(h_flex().id(`roadmap-plan-${id}`).h(22).px(8).flex_none().items_center().rounded(5).cursor_pointer()
-            .bg(GLASS).border(1).border_color(EDGE).text_color(t.foreground).hover((x) => x.bg(veil("1a")))
+          .when(canPlan, (el) => el.child(h_flex().id(`roadmap-plan-${id}`).h(22).px(8).flex_none().items_center().rounded(5).bg(GLASS).border(1)
+            .when(planned.enabled, (x) => x.cursor_pointer().border_color(EDGE).text_color(t.foreground).hover((h) => h.bg(veil("1a"))))
+            .when(!planned.enabled, (x) => x.opacity(0.45).border_color(LINE).text_color(t.dim))
             .font_family("Plus Jakarta Sans").font_weight(700).text_size(11)
-            .tooltip(`${leadName === "Shepherd" ? "The shepherd" : leadName} works out the specs of ${v.version} and has them challenged. Builds nothing: Start shows here once it is ready`)
+            .tooltip(planned.tip || `${leadName === "Shepherd" ? "The shepherd" : leadName} works out the specs of ${v.version} and has them challenged. Builds nothing: Start shows here once it is ready`)
             .accessibility_label(`Plan ${v.version}`)
-            .on_click((_e, cx) => { cx.stop_propagation(); this.plan(v.version, cx); })
+            .on_click((_e, cx) => { cx.stop_propagation(); if (planned.enabled) this.plan(v.version, cx); })
             .child(v.flagged ? "Re-plan" : "Plan")))
           .when(Boolean(planning), (el) => el.child(h_flex().id(`roadmap-planning-${id}`).h(22).px(8).gap(6).flex_none().items_center().rounded(5)
             .border(1).border_color(LINE).text_color(t.muted).font_family("Plus Jakarta Sans").font_weight(700).text_size(11)
@@ -390,20 +413,18 @@ export default class Roadmap {
             .tooltip(startingOrder === "waiting" ? `Waiting for your unsent text in ${leadName === "Shepherd" ? "the shepherd" : leadName}'s chat` : `Sending start order to ${leadName === "Shepherd" ? "the shepherd" : leadName}`)
             .on_click((_e, cx) => cx.stop_propagation())
             .child(startingOrder === "waiting" ? "Waiting…" : "Sending")))
-          .when(!st && canStart && !confirming, (el) => el.child(h_flex().id(`roadmap-start-${id}`).h(22).px(8).flex_none().items_center().rounded(5).cursor_pointer()
-            .bg(t.solid).text_color(t.solid_foreground).hover((x) => x.opacity(0.88))
-            .font_family("Plus Jakarta Sans").font_weight(700).text_size(11)
-            .tooltip(`Builds, reviews, tests, merges and deploys ${v.version}, then checks it live and runs a retro. Asks once more to confirm`)
-            .on_click((_e, cx) => { cx.stop_propagation(); this.ask(v.version, cx); })
-            .child("Start")))
-          .child(mono(`${done}/${specs.length}`).flex_none().text_color(t.dim)).child(chevron(t, open)))
+          .when(look.show && !confirming, (el) => el.child(this.startButton(t, id, v, look)))
+          .child(h_flex().flex_none().gap(8).items_center().when(open, (el) => el.ml_auto()).child(mono(`${done}/${specs.length}`).text_color(t.dim)).child(chevron(t, open))))
+        // On its own line: beside the name it would leave no room for it.
+        .when(Boolean(st), (el) => el.child(h_flex().w_full().child(stageMark)))
         .when(Boolean(st), (el) => el.child(this.stageStrip(t, st, badge)))
         .when(Boolean(v.flagged) && !st, (el) => el.child(div().text_size(11.5).text_color(t.blocked).whitespace_normal().child(`Flagged: ${v.flagged}`)))
         .when(Boolean(ask), (el) => el.child(h_flex().child(askPill(t, `roadmap-ask-${id}`, ask))))
-        .when(first.length > 0 && !st, (el) => el.child(div().text_size(11.5).text_color(t.muted).whitespace_normal().child(`Needs ${first.join(", ")} first`)))
+        .when(Boolean(status), (el) => el.child(status))
+        .children(info)
         .when(!st, (el) => el.child(h_flex().w_full().h(4).gap(2).children(specs.map((s) => div().h(4).flex_1().rounded(1).bg(tone(t, s.status)))))))
       .when(confirming, (el) => el.child(div().ml(INSET).mr(16).my(4).child(this.starting.view(t, `roadmap-${id}`,
-        { leadName, harness: shepherdOf(this.folder)?.program?.key ?? null, start: (way, version, cx) => this.launch(way, version, cx) }))))
+        { leadName, harness: term?.program?.key ?? null, folder: this.folder, text: this.text, start: (way, version, cx) => this.launch(way, version, cx) }))))
       .when(Boolean(startingOrder), (el) => el.child(h_flex().ml(INSET).mr(16).pb(4).gap(8).items_center()
         .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(t.muted)
           .child(startingOrder === "waiting"
@@ -425,8 +446,21 @@ export default class Roadmap {
           .on_click((_e, cx) => { cx.stop_propagation(); cancelOrder(this.folder, v.version, note.kind ?? "plan", cx); })
           .child("Cancel")))))
       .when(open, (el) => el.child(v_flex().ml(INSET).mr(8).pb(8)
-        .when(Boolean(v.goal), (x) => x.child(div().px(0).pr(8).pt(2).pb(6).text_size(12.5).line_height("18px").text_color(t.dim).whitespace_normal().child(String(v.goal))))
-        .children(specs.map((s) => this.spec(t, s)))));
+        .when(Boolean(v.goal), (x) => x.child(div().pr(8).pt(runner ? 8 : 2).pb(8).text_size(12.5).line_height("18px").text_color(t.muted).whitespace_normal().child(String(v.goal))))
+        .children(specs.map((s) => this.spec(t, s)))
+        .when(lines.length > 0, (x) => x.child(div().w_full().mt(8).pt(10).pr(8).border_t(1).border_color(LINE).child(relations(t, `roadmap-rel-${id}`, lines))))));
+  }
+
+  // Start on a row: pressable while the answer allows it; otherwise greyed, with its reason as the tooltip.
+  startButton(t, id, v, look) {
+    const tip = look.enabled ? `Builds, reviews, tests, merges and deploys ${v.version}, then checks it live and runs a retro. Asks once more to confirm` : look.tip;
+    const base = h_flex().id(`roadmap-start-${id}`).h(22).px(8).flex_none().items_center().rounded(5)
+      .font_family("Plus Jakarta Sans").font_weight(700).text_size(11)
+      .when(Boolean(tip), (el) => el.tooltip(tip));
+    if (!look.enabled) return base.opacity(0.45).bg(GLASS).border(1).border_color(LINE).text_color(t.dim).child("Start");
+    return base.cursor_pointer().bg(t.solid).text_color(t.solid_foreground).hover((x) => x.opacity(0.88))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.ask(v.version, cx); })
+      .child("Start");
   }
 
   spec(t, s) {

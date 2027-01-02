@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 )
 
@@ -135,7 +137,7 @@ func (r *run) save() error {
 		}
 		path := filepath.Join(runsDir(), name+".json")
 		// Never over another project with a folder of the same name, nor over what can't be read.
-		if had, err := readRun(path); errors.Is(err, os.ErrNotExist) || err == nil && had.Folder == r.Folder && had.Version == r.Version {
+		if had, err := readRun(path); errors.Is(err, os.ErrNotExist) || err == nil && sameFolder(had.Folder, r.Folder) && had.Version == r.Version {
 			r.path = path
 		}
 		if i == 20 {
@@ -151,6 +153,19 @@ func (r *run) save() error {
 		return err
 	}
 	return replaceFile(r.path, append(text, '\n'), 0o600)
+}
+
+// sameFolder says whether two spellings name one folder.
+func sameFolder(a, b string) bool { return folderID(a) == folderID(b) }
+
+// folderID is what all spellings of a folder have in common. Mac and Windows don't tell upper from
+// lower case.
+func folderID(folder string) string {
+	folder = cleanPath(folder)
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		folder = strings.ToLower(folder)
+	}
+	return folder
 }
 
 func folderKey(folder string) string {
@@ -182,7 +197,7 @@ func allRuns() []*run {
 
 func runOf(folder, version string) *run {
 	for _, r := range allRuns() {
-		if r.Folder == folder && r.Version == version {
+		if r.Version == version && sameFolder(r.Folder, folder) {
 			return r
 		}
 	}
@@ -210,7 +225,6 @@ func (r *run) certain() bool {
 // carriedBy is the living runner that has this version, if it isn't this process. Asked from one
 // of its sessions' worktrees, which hold a copy of roadmap.json, the answer is the same.
 func carriedBy(folder, version string) *run {
-	folder = cleanPath(folder)
 	for _, r := range allRuns() {
 		// One that has handed its version over only closes what it opened.
 		if r.Version != version || r.Pid == os.Getpid() || r.handedOver() {
@@ -221,7 +235,7 @@ func carriedBy(folder, version string) *run {
 			places = append(places, s.Folder)
 		}
 		for _, p := range places {
-			if p != "" && folder == cleanPath(p) && r.alive() {
+			if p != "" && sameFolder(folder, p) && r.alive() {
 				return r
 			}
 		}
@@ -235,7 +249,7 @@ func holdProject(folder string) (*os.File, error) {
 	if err := os.MkdirAll(runsDir(), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(runsDir(), fmt.Sprintf("%s-%s.lock", filepath.Base(folder), folderKey(folder))), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(filepath.Join(runsDir(), fmt.Sprintf("%s-%s.lock", filepath.Base(folderID(folder)), folderKey(folderID(folder)))), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

@@ -63,7 +63,7 @@ The steps:
    from the code, what is off limits, what done means, how to report. Not the steps. On Claude Code, Sonnet builds; Opus for high risk. On another harness, its normal model.
    The builder reports a departure from a spec's proof (narrowed, skipped, done another way): settle it before
    review. The spec is right: back to the builder. The spec is wrong: `R stage <v> plan --why "..."`.
-3. **Review.** Open the PR. `R stage <v> review`. A new session runs `adversarial-review` on that commit, without
+3. **Review.** Open the PR. `R stage <v> review --commit <sha>`, the finished build. A new session runs `adversarial-review` on that commit, without
    the builder's report. When it passes, read the whole change and the minor list (especially Experience
    findings) yourself and rerun the checks: `blocking=0` says what the reviewer found, not
    that the change is right.
@@ -72,6 +72,17 @@ The steps:
      and never auto-drafted onto the roadmap — collect them and bring them to the person in retro (with brief pros/cons)
      so they decide whether to add each as a draft spec or drop it. Minors sent along grow the change, and a fix asked for one has caused
      the next round's blocker. From the second round, move it to Opus with `/model`. Then review again.
+   - **Another version runs, or shipped, beside this one?** `R stage` then checks at review, test and ship what this one
+     changed. Do what the refusal says; there is no override.
+     - *A file outside its `touches`:* undo it, or add it to the `touches` of the spec that needs it. Shared files that every
+       version adds a few lines to go in `shared_files` at the top of `roadmap.json`, and adding one there is the person's choice.
+     - *A file the other version is changing:* undo it, or wait until that one is in retro and take in main. When the refusal
+       names planning instead, ask the person before you send the other version back.
+     - *A spec of the other version without usable `touches`:* correct that spec.
+     - *The other one shipped, or main moved:* take in the new main, run the project's checks again, then
+       `R stage <v> review --commit <new sha> --why "took in <other>"`. It stays in the same round; a new reviewer and a new test follow.
+     - *Ship while another is in ship or live, or an earlier version still runs:* wait for it.
+     - *Git can't answer, or the remote can't be reached:* put that right first. Nothing passes unchecked.
    - The command stops you after two failed corrections: `R waiting <v> "<why>"` and ask the person with
      `~/.config/herdr-app/mine/bin/arcadery ask ... --version <v>`, the ways out as options.
    - A BLOCKED or BROKEN stands: only the session that gave it can pass the same commit, else a new commit is reviewed.
@@ -86,7 +97,7 @@ The steps:
 4. **Test.** `R stage <v> test --commit <sha>`. A new session runs `test-as-user` on the same commit. Broken:
    `R stage <v> build --why "<what failed>"`.
 5. **Ship.** Main moved since? Have the builder rebase or merge `main` into the PR branch, then
-   `R stage <v> review --why "rebased on main"` and re-run review and test on the new commit (does not count as a
+   `R stage <v> review --commit <new sha> --why "rebased on main"` and re-run review and test on the new commit (does not count as a
    correction round). Otherwise `R stage <v> ship --commit <sha>`. Write down how to get back to what is live now.
    Add the version to CHANGELOG.md, written for the people who use it, nothing technical. Merge the reviewed PR
    commit (`--match-head-commit <sha>`), tag it, and deploy it the project's way from a clean checkout. Run deploy

@@ -12,6 +12,7 @@ import { crew } from "./crew.js";
 import { findPan } from "./pan.js";
 import { show, shownView } from "./agents.js";
 import { driverOf, runOf } from "./runner.js";
+import { shownStage, workingText, workingTip } from "./working.js";
 import { FLOW, byShepherd, modeHelp, modeLabel, wayName } from "./stage.js";
 import { GLASS, GLASS_STRONG, LINE, infoIcon, mono, openModeLabelDialog, veil } from "./ui.js";
 
@@ -30,7 +31,7 @@ function states(st) {
 }
 
 function panEntry(asks, stages) {
-  const folder = plain(`${appHome()}/mine/pan`), st = stages[folder];
+  const folder = plain(`${appHome()}/mine/pan`), st = shownStage(folder, stages[folder]);
   if (!st?.version) return null;
   const term = findPan(), chief = term ? agents().find((a) => a.address === term.address) ?? null : null;
   const team = crew().map((x) => x.agent).filter(Boolean);
@@ -40,7 +41,7 @@ function panEntry(asks, stages) {
 
 function spaceEntry(space, asks, stages) {
   if (!space || space.machine || !space.folder) return null;
-  const folder = plain(space.folder), st = stages[folder];
+  const folder = plain(space.folder), st = shownStage(folder, stages[folder]);
   if (!st?.version) return null;
   const lead = (shared("leads") ?? []).find((l) => plain(l.folder) === folder) ?? null;
   const here = agents().filter((a) => a.space === space.id);
@@ -119,6 +120,7 @@ function saying(w) {
   if (st.at) {
     const way = wayName(st);
     if (driver?.mode === "railgun") return way || modeLabel("barrage");
+    if (driver?.working) return `${way || driver.label} · ${workingText(driver.working)}`;
     if (driver?.mode === "orchestrator") return way ? `${way} · ${driver.label}` : driver.label;
     if (driver?.mode === "stopped") return "Stopped";
     return w.busy ? "At work" : "Nobody at work";
@@ -134,7 +136,7 @@ function railParts(t, w, { prefix = "line", leadWidth = 184, onOpen = null } = {
   const epicCrumb = st.epic ? (st.epicName ? `${st.epic} · ${st.epicName}` : st.epic) : "";
   const verLabel = st.epic ? `${st.epic} › ${st.version}` : st.version;
   const tip = `${w.name} on ${w.space.name}\n${epicCrumb ? `Epic ${epicCrumb}\n` : ""}${st.kind === "jira" ? "Story" : "Version"} ${st.version}${st.name ? ` ${st.name}` : ""}${round}: ${says.toLowerCase()}${wayName(st) ? `\nStarted as ${wayName(st)}` : ""}`
-    + `${st.waiting || w.runner?.waiting ? `\nWaiting: ${st.waiting || w.runner.waiting}` : ""}${w.runner?.say ? `\nRunner: ${w.runner.say}` : ""}\nClick to open its Delivery`;
+    + `${st.waiting || w.runner?.waiting ? `\nWaiting: ${st.waiting || w.runner.waiting}` : ""}${w.runner?.say ? `\nRunner: ${w.runner.say}` : ""}${driver?.working ? `\nAt work: ${workingTip(driver.working)}` : ""}\nClick to open its Delivery`;
   const click = () => { if (onOpen) onOpen(w); openProject(w); };
 
   const lead = h_flex().id(`${prefix}-lead`).w(leadWidth).flex_none().h_full().px(14).gap(10).items_center().border_r(1).border_color(LINE)
@@ -151,7 +153,11 @@ function railParts(t, w, { prefix = "line", leadWidth = 184, onOpen = null } = {
       .child(h_flex().gap(4).items_center()
         .child(div().id(`${prefix}-says`).flex_1().min_w(0).truncate()
           .when(Boolean(st.way), (x) => x.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openModeLabelDialog(st.way); }))
-          .child(mono(says, 11).truncate().text_color(needs ? t.blocked : w.mood === "working" ? t.foreground : t.muted)))
+          // The number stays when there is no room for both: the name of the way is cut first.
+          .child(driver?.working && !needs
+            ? h_flex().w_full().items_center().child(mono(wayName(st) || driver.label, 11).min_w(0).truncate().text_color(t.foreground))
+              .child(mono(` · ${workingText(driver.working)}`, 11).flex_none().text_color(t.foreground))
+            : mono(says, 11).truncate().text_color(needs ? t.blocked : w.mood === "working" ? t.foreground : t.muted)))
         .when(Boolean(st.way), (el) => el.child(infoIcon(t, `${prefix}-way-info`, modeHelp(st.way))))));
 
   const cells = STEPS.map((step, i) => {

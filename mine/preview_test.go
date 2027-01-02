@@ -25,7 +25,7 @@ func TestPreviewArgs(t *testing.T) {
 		{}, {good}, {good, "--panel", "sidebar"}, {t.TempDir(), "--panel", "roadmap"}, {good, "--panel", "roadmap", "--width", "9"},
 		{good, "--panel", "roadmap", "--do", "jump 1.1.0"}, {good, "--panel", "roadmap", "--do", "ask"}, {good, "--panel", "roadmap", "--do", "cancel 1.1.0"},
 		{good, "--panel", "roadmap", "--do", "wait 0"}, {good, "--panel", "roadmap", "--do", "pick jackery"}, {good, "--panel", "roadmap", "--mode", "fast"},
-		{good, "--panel", "roadmap", "--alive"}, {good, "--panel", "roadmap", "--do", "shepherd asleep"}, {good, "--panel"},
+		{good, "--panel", "roadmap", "--alive"}, {good, "--panel", "roadmap", "--do", "shepherd asleep"}, {good, "--panel", "roadmap", "--do", "agents many"}, {good, "--panel", "roadmap", "--do", "agents -1"}, {good, "--panel"},
 	} {
 		if _, err := previewArgs(args); err == nil {
 			t.Errorf("%v is accepted", args)

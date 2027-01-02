@@ -211,7 +211,7 @@ func TestCleanExportAndCheck(t *testing.T) {
 		}
 	}
 	// Case variants of personal/Herdr paths (use update-index so casing stays exact on macOS APFS too).
-	stageAdv("mine/Leads/eri/MEMORY.md", []byte("x\n"))
+	stageAdv("mine/Leads/acme/MEMORY.md", []byte("x\n"))
 	panHashCmd := exec.Command("git", "-C", adv, "hash-object", "-w", "--stdin")
 	panHashCmd.Stdin = strings.NewReader("x\n")
 	panBlobOut, err := panHashCmd.CombinedOutput()
@@ -273,7 +273,7 @@ func TestCleanExportAndCheck(t *testing.T) {
 	}
 	advJoined := strings.Join(advIssues, "\n")
 	for _, want := range []string{
-		"mine/Leads/eri/MEMORY.md",
+		"mine/Leads/acme/MEMORY.md",
 		"mine/Pan/HANDOFF.md",
 		"AGENTS.Local.md",
 		"Frame/welcome/main.js",
@@ -430,5 +430,66 @@ func TestOpenVEXDocumentValid(t *testing.T) {
 		if st.Vulnerability.Name == "" || len(st.Products) == 0 || st.Status == "" {
 			t.Errorf("statement[%d] missing required fields: %+v", i, st)
 		}
+	}
+}
+
+func TestCleanExportRefusesPrivateNames(t *testing.T) {
+	repo := t.TempDir()
+	put := func(rel, body string) {
+		t.Helper()
+		full := filepath.Join(repo, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", repo, "add", "-f", "--", rel).CombinedOutput(); err != nil {
+			t.Fatalf("git add %s: %v %s", rel, err, out)
+		}
+	}
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	put("mine/leads/zed/lead.json", `{"name":"Zedda","project":"Quuxwood","folder":"/srv/work/blorptown"}`)
+	put("mine/leads/arc/lead.json", `{"name":"Pan","project":"Arcadery","folder":"/srv/herdr-app"}`)
+	clean := "Arcadery, Pan and Herdr stay. So do zedlike words.\n"
+	put("docs/a.md", clean)
+	for _, rel := range []string{"LICENSE", "LICENSES/Elastic-2.0.txt", "LICENSES/Apache-2.0.txt", "LICENSES/OFL-1.1.txt", "REUSE.toml", "TRADEMARKS.md", "CLA.md", "THIRD-PARTY-NOTICES.txt"} {
+		put(rel, "x\n")
+	}
+
+	export := func() (string, error) {
+		dest := filepath.Join(t.TempDir(), "out")
+		return dest, exportClean(repo, dest)
+	}
+	if _, err := export(); err != nil {
+		t.Fatalf("an export without private names is refused: %v", err)
+	}
+	for _, c := range []struct{ rel, body, want string }{
+		{"docs/a.md", "first\nAsk Zed about it\n", `docs/a.md:2: "zed"`},
+		{"docs/a.md", "ZEDDA\n", `docs/a.md:1: "zedda"`},
+		{"docs/a.md", "see myQuuxwoodThing\n", `docs/a.md:1: "quuxwood"`},
+		{"docs/a.md", "in blorptown/src\n", `docs/a.md:1: "blorptown"`},
+		{"mine/clean_test.go", "package main // leads/zed/x\n", `mine/clean_test.go:1: "zed"`},
+		{"docs/quuxwood.md", "nothing here\n", `docs/quuxwood.md:1: "quuxwood"`},
+	} {
+		put("docs/a.md", clean)
+		put(c.rel, c.body)
+		dest, err := export()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s with %q: got %v, want %s", c.rel, c.body, err, c.want)
+		}
+		if left, _ := os.ReadDir(dest); len(left) > 0 {
+			t.Fatalf("%s: a refused export left %d files behind", c.rel, len(left))
+		}
+		if out, err := exec.Command("git", "-C", repo, "rm", "-q", "-f", "--", c.rel).CombinedOutput(); err != nil {
+			t.Fatalf("git rm: %v %s", err, out)
+		}
+	}
+	put("docs/a.md", clean)
+	put("mine/leads/zed/lead.json", "{")
+	if _, err := export(); err == nil {
+		t.Fatal("a lead.json that can't be read must stop the export")
 	}
 }

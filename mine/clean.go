@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -397,6 +398,22 @@ func exportClean(srcRepo, destDir string) error {
 	if len(exported) == 0 {
 		return errors.New("no files matched clean export")
 	}
+	// Before anything is written: the export is what everyone gets to see.
+	names, err := privateNames(srcRepo)
+	if err != nil {
+		return err
+	}
+	var named []string
+	for _, rel := range exported {
+		sha := byRel[rel].sha
+		if rel == "mine/pan/ROLE.md" {
+			sha = templateSHA
+		}
+		named = append(named, namesIn(rel, blobs[sha], names)...)
+	}
+	if len(named) > 0 {
+		return fmt.Errorf("refusing to export the names of your own projects or shepherds:\n  %s", strings.Join(named, "\n  "))
+	}
 	for _, rel := range exported {
 		e := byRel[rel]
 		sha := e.sha
@@ -443,6 +460,61 @@ func exportClean(srcRepo, destDir string) error {
 		return fmt.Errorf("clean export failed self-check:\n  %s", strings.Join(issues, "\n  "))
 	}
 	return nil
+}
+
+// privateNames match the projects and shepherds set up on this computer, read from their lead.json,
+// so no list of them is ever in the code. A long name also counts inside a word; a short one, like
+// "Ann", only as a word of its own.
+func privateNames(repo string) (map[string]*regexp.Regexp, error) {
+	files, err := filepath.Glob(filepath.Join(repo, "mine", "leads", "*", "lead.json"))
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]*regexp.Regexp{}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		var l lead
+		if err := json.Unmarshal(data, &l); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		folder := filepath.Base(filepath.FromSlash(strings.ReplaceAll(l.Folder, "\\", "/")))
+		for _, name := range []string{filepath.Base(filepath.Dir(file)), l.Name, l.Project, folder} {
+			name = strings.ToLower(strings.TrimSpace(name))
+			switch name {
+			case "", ".", "/", "arcadery", "pan", "pane", "shepherd", "herdr", "herdr-app", "mine":
+				continue // what the product itself is called
+			}
+			pat := regexp.QuoteMeta(name)
+			if len([]rune(name)) < 6 {
+				pat = `(?:^|[^\p{L}\p{N}])` + pat + `(?:[^\p{L}\p{N}]|$)`
+			}
+			if names[name], err = regexp.Compile("(?i)" + pat); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return names, nil
+}
+
+// namesIn says where a file's path or text has one of the names.
+func namesIn(rel string, data []byte, names map[string]*regexp.Regexp) []string {
+	lines := []string{rel}
+	if !binaryExtensions[strings.ToLower(filepath.Ext(rel))] {
+		lines = append(lines, strings.Split(decodeTextForScan(data), "\n")...)
+	}
+	var found []string
+	for i, line := range lines {
+		for name, pat := range names {
+			if pat.MatchString(line) {
+				found = append(found, fmt.Sprintf("%s:%d: %q", rel, max(i, 1), name))
+			}
+		}
+	}
+	sort.Strings(found)
+	return found
 }
 
 func checkClean(repoDir string) ([]string, error) {

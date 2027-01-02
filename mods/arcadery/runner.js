@@ -10,12 +10,13 @@ import { findPan } from "./pan.js";
 import { crew } from "./crew.js";
 import { GLASS, GLASS_STRONG, LINE, button, display, infoIcon, mono, openModeLabelDialog, when } from "./ui.js";
 import { cancelOrder, order, recoverState } from "./send.js";
+import { barrageLook, pickWay } from "./order.js";
 import { helper, normPath, samePath } from "./env.js";
+import { readWorking, workingCount, workingOf, workingTip } from "./working.js";
 
 const plain = (folder) => normPath(folder);
 const runs = () => shared("mine.runs") ?? [];
 export const runOf = (folder, version) => runs().find((r) => samePath(r.folder, folder) && r.version === version) ?? null;
-export const hasRunner = (folder) => runs().some((r) => r.alive && samePath(r.folder, folder));
 
 // Asked by the folders the spaces have: the answer then names each project the way the views do,
 // also when that is a link to the folder the runner works in.
@@ -53,6 +54,12 @@ export class RunWatch {
     });
     cx.spawn(async (cx) => {
       for (;;) {
+        await readWorking(projects());
+        await cx.sleep(5_000);
+      }
+    });
+    cx.spawn(async (cx) => {
+      for (;;) {
         try { await watchFolder(`${home()}/.cache/mine/runs`); } catch { await cx.sleep(30_000); continue; }
         await readRuns();
         await cx.sleep(500);
@@ -65,7 +72,8 @@ const escapeRe = (s) => String(s ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Finds who is actually driving a version right now:
 //   "railgun"      — live `arcadery workflow` runner
-//   "orchestrator" — live matching step worker (e.g. "Review 1.12.15 R3 (Grok)") or shepherd working on a step of its own (every step in Solo)
+//   "orchestrator" — live matching step worker (e.g. "Review 1.12.15 R3 (Grok)"), shepherd working on a step of its own (every step in Solo),
+//                    or its subagents at work while it waits for them (`working`, from working.js)
 //   "stopped"      — stopped runner file with Continue available, and no live agent working it
 //   "idle"         — neither
 export function driverOf(folder, version, stage) {
@@ -91,11 +99,12 @@ export function driverOf(folder, version, stage) {
     : allHere.find((a) => a.tab_name === "Shepherd" || a.tab_name === "Orchestrator" || (lead && a.tab_name === lead.name)) ?? null;
   const chiefWorking = Boolean(stage?.at && byShepherd(stage.at, stage.way) && chief && (chief.status === "working" || chief.status === "blocked"));
   if (r?.alive && r.state !== "taken") return { mode: "railgun", label: modeLabel("barrage"), who: modeLabel("barrage"), run: r, agents: workerAgents, lead, space };
-  if (workerAgents.length > 0 || chiefWorking) {
+  const working = stage?.at && stage.way === "solo" ? workingOf(f, version) : null;
+  if (workerAgents.length > 0 || chiefWorking || working) {
     const who = workerAgents.length
       ? workerAgents.map((a) => a._tabName ?? tabs.find((x) => x.id === a.tab)?.name ?? a.program?.name ?? "Worker").join(", ")
       : leadName;
-    return { mode: "orchestrator", label: leadName, who, run: r, agents: workerAgents, lead, space };
+    return { mode: "orchestrator", label: leadName, who, run: r, agents: workerAgents, lead, space, working };
   }
   if (r?.continue) return { mode: "stopped", label: "Stopped", who: "", run: r, agents: [], lead, space };
   return { mode: "idle", label: "", who: "", run: r, agents: [], lead, space };
@@ -108,6 +117,7 @@ export function stageBadge(t, folder, version, stage) {
   if (stage.waiting) return { text: way ? `${way} · ${shortStage({ ...stage, waiting: "" })}, waiting` : "Waiting", color: t.blocked, tip: `${shortStage({ ...stage, waiting: "" })}. ${shortStage(stage)}`, mode: "waiting" };
   const d = driverOf(folder, version, stage), step = shortStage(stage);
   if (d.mode === "railgun") return { text: `${way || modeLabel("barrage")} · ${step}`, color: t.accent, mode: "railgun" };
+  if (d.working) return { text: `${way || d.label} · ${step} · ${workingCount(d.working)}`, color: t.working, tip: workingTip(d.working), mode: "orchestrator", working: d.working };
   if (d.mode === "orchestrator") return { text: `${way || d.label} · ${step}`, color: t.working, tip: `Via ${d.who}`, mode: "orchestrator" };
   if (d.mode === "stopped") return { text: named(`${step} · stopped`), color: t.muted, mode: "stopped" };
   return { text: named(step), color: t.accent, mode: "idle" };
@@ -126,7 +136,10 @@ export class StartBox {
   on = null;      // fallback harness from mine/on when no live shepherd is detected
   dynamic = false; // whether mine/dynamic-workflows is on
   setting = false;
-  wrong = null;   // why the mode couldn't be set
+  wrong = null;   // lines saying why the way wasn't started, or null
+  project = null; // the folder and roadmap text the box is shown for: the answer is asked again with them
+  text = null;
+  opened = 0;     // counts what the box was opened or closed for: a late answer belongs to one of them
   hovered = false;
 
   ask(version, cx) {
@@ -147,35 +160,40 @@ export class StartBox {
   close(cx) { this.show(null, cx); }
   // Not while the mode is being saved: it would be changed all the same, and nothing started.
   cancel(cx) { if (!this.setting) this.close(cx); }
-  show(version, cx) { this.version = version; this.asking = this.wrong = null; this.hovered = false; cx?.notify(); }
+  show(version, cx) { this.opened++; this.version = version; this.asking = this.wrong = null; this.hovered = false; cx?.notify(); }
 
-  // The mode first, then the start: the helper refuses a version started in another one.
+  // The way is asked again before its mode is set or anything is sent (order.js). A refusal sends nothing,
+  // leaves the mode alone and says why here.
   pick(way, start, cx) {
     if (this.setting) return;
-    const version = this.version;
+    const version = this.version, project = this.project, opened = this.opened;
+    const still = () => this.opened === opened && this.project === project;
     this.setting = true;
     this.wrong = null;
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await exec(helper(), ["mode", way]).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await pickWay({ folder: project, text: this.text, version, way, cx, still, go: (w, v, c) => start(w, v, c) });
       this.setting = false;
-      if (!r.code) cx.spawn(readRuns); // the mode decides whether a run that began nothing offers Continue
-      if (this.version !== version) return; // cancelled, or another project's roadmap meanwhile
-      if (r.code) { this.wrong = `Not started: ${(r.stderr || "your mode couldn't be set.").replace(/^arcadery: /, "").trim()}`; cx.notify(); return; }
-      this.close(cx);
-      start(way, version, cx);
+      if (r.modeSet) cx.spawn(readRuns); // the mode decides whether a run that began nothing offers Continue
+      if (r.sent) { this.close(cx); return; }
+      if (still() && r.reasons.length) this.wrong = ["Not started. Nothing was sent, and your mode is unchanged.", ...r.reasons];
+      cx.notify();
     });
   }
 
   // `harness`: the shepherd's program key, or null when none runs (falls back to mine/on for capability checks).
-  view(t, key, { leadName, harness, start }) {
+  view(t, key, { leadName, harness, start, folder, text }) {
+    this.project = folder ?? null;
+    this.text = text ?? null;
     const who = leadName === "Shepherd" ? "The shepherd" : leadName, version = this.version;
     const active = normHarness(harness) ?? this.on;
     const harnessName = HARNESS_LABEL[active] ?? active;
     const noSolo = Boolean(active) && active !== "claude" && active !== "agy";
     const barName = modeLabel("barrage"), soloName = modeLabel("solo");
+    // Barrage is off while the answer names why it can't run; the reason is shown in its row.
+    const bar = barrageLook(this.project, version), barOff = !bar.enabled;
     const tips = {
-      barrage: modeHelp("barrage"),
+      barrage: barOff ? bar.why : modeHelp("barrage"),
       flock: modeHelp("flock"),
       solo: noSolo
         ? `${soloName} requires Claude Code or Antigravity (currently on ${harnessName})`
@@ -187,7 +205,7 @@ export class StartBox {
       const name = modeLabel(way);
       const act = modeAct(way);
       const unsupported = way === "solo" && noSolo;
-      const off = this.setting || unsupported;
+      const off = this.setting || unsupported || (way === "barrage" && barOff);
       const filled = way === (mode ?? "barrage") && !unsupported;
       const detail = unsupported
         ? `${soloName} needs Claude Code or Antigravity (currently on ${harnessName})`
@@ -209,6 +227,7 @@ export class StartBox {
             .when(unsupported, (el) => el.child(mono(`Unavailable on ${harnessName}`, 10.5).flex_none().px(5).py(1).rounded(4)
               .bg(t.blocked + "22").text_color(t.blocked))))
           .child(div().text_size(11.5).line_height("16px").text_color(unsupported ? t.dim : t.muted).whitespace_normal().child(detail))
+          .when(way === "barrage" && barOff, (el) => el.child(div().text_size(11.5).line_height("16px").text_color(t.blocked).whitespace_normal().child(bar.why)))
           .when(Boolean(extra), (el) => el.child(div().text_size(11.5).line_height("16px").text_color(t.dim).whitespace_normal().child(extra)))
           .when(way === "barrage", (el) => el.child(h_flex().child(div().id(`${key}-how`).text_size(11.5).line_height("16px").text_color(t.accent).cursor_pointer()
             .hover((x) => x.opacity(0.8)).tooltip(`${barName}'s steps, limits and decisions`).accessibility_label(`How ${barName} works`)
@@ -225,7 +244,7 @@ export class StartBox {
       .when(Boolean(mode), (el) => el
         .child(div().pt(8).border_t(1).border_color(LINE).text_size(11.5).line_height("16px").text_color(t.muted).whitespace_normal().child("Starting one of these makes it your mode for every project."))
         .children(ways.filter((way) => way !== mode).map(row)))
-      .when(Boolean(this.wrong), (el) => el.child(div().text_size(12).line_height("17px").text_color(t.blocked).whitespace_normal().child(this.wrong)))
+      .when(Boolean(this.wrong), (el) => el.children(this.wrong.map((line) => div().text_size(12).line_height("17px").text_color(t.blocked).whitespace_normal().child(line))))
       .child(h_flex().pt(8).border_t(1).border_color(LINE).child(button(t, `${key}-cancel`, "Cancel", (cx) => this.cancel(cx), { off: this.setting })));
   }
 

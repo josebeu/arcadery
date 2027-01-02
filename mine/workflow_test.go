@@ -5534,3 +5534,57 @@ func harnessOf(program string) string {
 	name := filepath.Base(program)
 	return strings.TrimSuffix(name, filepath.Ext(name))
 }
+
+// What the project shares doesn't stop a run, whatever letters are in its name; any other file does.
+func TestBarrageTakesSharedFiles(t *testing.T) {
+	for _, extra := range []string{"", "x.txt", "docs/é.md"} {
+		s := newStand(t)
+		path := filepath.Join(s.folder, "roadmap.json")
+		writeFile(t, path, strings.Replace(strings.Replace(readFile(t, path), `"current": "1.0.0",`, `"current": "1.0.0", "shared_files": ["ação.md"],`, 1), `["work.txt"]`, `["work.txt", "docs/ação.md"]`, 1))
+		s.agent = func(a *part) {
+			if a.step == "build" {
+				for _, name := range []string{"ação.md", "docs/ação.md", extra} {
+					if name != "" {
+						writeFile(t, filepath.Join(a.term.folder, filepath.FromSlash(name)), "x\n")
+						s.git(a.term.folder, "add", "--", name)
+					}
+				}
+			}
+			a.usual()
+		}
+		err := s.start()
+		if extra == "" && err != nil {
+			t.Errorf("shared and declared files stopped it: %v", err)
+		}
+		if extra != "" && (err == nil || !strings.Contains(err.Error(), "outside declared touches: "+extra+".")) {
+			t.Errorf("%s: %v", extra, err)
+		}
+	}
+}
+
+// Solo is given a version before its first step although another one runs by then.
+func TestATakeoverBesideAnotherIsNotRefused(t *testing.T) {
+	s := newSolo(t)
+	roadmap([]string{"harness", "build", "grok", "--folder", s.folder})
+	os.Remove(filepath.Join(s.home, ".grok/config.toml"))
+	says := s.chiefSays
+	s.chiefSays = func(text string) []string {
+		path := filepath.Join(s.folder, "roadmap.json")
+		r := readRoadmap(t, s.folder)
+		x, err := parseOrdered([]byte(laneVersion("1.2.0", laneAt("build"), laneSpec("B-1", `["work.txt"]`, ""))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := version(r, "1.2.0"); err != nil {
+			r.set("versions", append(r.get("versions").([]any), x))
+			writeFile(t, path, string(r.bytes()))
+		}
+		return says(text)
+	}
+	if err := s.start(); err != nil {
+		t.Fatalf("%v\n%s", err, s.out.String())
+	}
+	if s.at() != "build" || s.version().text("way") != soloWay || s.takeover().text("confirmed") == "" {
+		t.Errorf("in %s: %s", s.at(), s.version().bytes())
+	}
+}
