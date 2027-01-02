@@ -71,33 +71,29 @@ func reviewBase(repo, commit, asked string) (string, error) {
 		return base, nil
 	}
 	name := defaultBranch(repo)
+	tips, err := mainTips(repo, name, commit)
+	if err != nil {
+		return "", err
+	}
 	remote, bases := "", []string{}
-	for _, ref := range []string{"refs/remotes/origin/" + name, "refs/heads/" + name} {
-		tip, err := fullCommit(repo, ref)
-		if err != nil {
-			continue
+	for _, t := range tips {
+		if t.remote {
+			remote = t.tip
 		}
-		if strings.HasPrefix(ref, "refs/remotes/") {
-			remote = tip
-		}
-		base, err := git(repo, "merge-base", tip, commit)
-		if err == nil && fullSHA.MatchString(base) && base != commit && !contains(bases, base) {
-			bases = append(bases, base)
+		if t.base != "" && t.base != commit {
+			bases = append(bases, t.base)
 		}
 	}
 	descends := func(old, new string) bool {
 		_, err := git(repo, "merge-base", "--is-ancestor", old, new)
 		return err == nil
 	}
-	switch {
-	case len(bases) == 1:
-		return bases[0], nil
-	case len(bases) == 2 && descends(bases[0], bases[1]):
-		return bases[1], nil
-	case len(bases) == 2 && descends(bases[1], bases[0]):
-		return bases[0], nil
-	case len(bases) == 2:
-		return "", fmt.Errorf("%s here and on the remote went different ways: say what to compare with, --base <ref>", name)
+	if len(bases) > 0 {
+		base, ok, err := latestOf(repo, bases)
+		if err == nil && !ok {
+			err = fmt.Errorf("%s here and on the remote went different ways: say what to compare with, --base <ref>", name)
+		}
+		return base, err
 	}
 	parent, err := fullCommit(repo, commit+"^")
 	if err != nil {
@@ -107,6 +103,54 @@ func reviewBase(repo, commit, asked string) (string, error) {
 		return parent, nil
 	}
 	return "", fmt.Errorf("the commit is on %s and the remote doesn't have it, so its last commit alone could hide others: say what to compare with, --base <ref>", name)
+}
+
+// mainTip is the default branch in one of its two places, and where a commit's branch left it.
+type mainTip struct {
+	tip, base string // base is "" when the two share no history
+	remote    bool
+}
+
+// mainTips is the default branch on the remote, as last fetched, and here: each where it exists.
+func mainTips(repo, name, commit string) ([]mainTip, error) {
+	var out []mainTip
+	remote, _ := remoteOf(repo)
+	if remote == "" {
+		remote = "origin" // one that is gone may have left its branches
+	}
+	for _, ref := range []string{"refs/remotes/" + remote + "/" + name, "refs/heads/" + name} {
+		tip, there, err := gitAsk(repo, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		if err != nil {
+			return nil, err
+		}
+		if !there {
+			continue
+		}
+		base, _, err := gitAsk(repo, "merge-base", tip, commit)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, mainTip{tip, base, strings.HasPrefix(ref, "refs/remotes/")})
+	}
+	return out, nil
+}
+
+// latestOf is the one of these commits that has all the others; ok is false when none does.
+func latestOf(repo string, commits []string) (latest string, ok bool, err error) {
+	for _, x := range commits {
+		all := true
+		for _, y := range commits {
+			if y != x && all {
+				if _, all, err = gitAsk(repo, "merge-base", "--is-ancestor", y, x); err != nil {
+					return "", false, err
+				}
+			}
+		}
+		if all {
+			return x, true, nil
+		}
+	}
+	return "", false, nil
 }
 
 func evidenceSnapshot(args []string, out io.Writer) (err error) {

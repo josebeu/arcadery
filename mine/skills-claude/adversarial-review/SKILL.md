@@ -24,7 +24,7 @@ For a session that did not write the code. You run the review; subagents do the 
 
 3. **Attack.** (Multi-angle only) Start the reviewers together, each a fresh subagent with the commit, the specs and its own
    angle only. They don't see each other's work. The breaker doesn't get the specs either: it questions what they
-   got wrong. Pass `sonnet` as their model, or `haiku` for a simple angle on a small change. Opus costs too much
+   got wrong. Pass `sonnet` as their model, effort medium or higher, never a smaller model or a lower effort. Opus costs too much
    here. If a subagent fails to start, report the exact error and retry, or mark its angle unchecked. Each finding needs: the place, what someone does or what
    arrives, what goes wrong, and for whom. Reproduce it where you can, don't only read: two tabs, a slow answer,
    the wrong order are found by doing them. No such scenario, no finding. "Nothing found" is a good answer.
@@ -37,7 +37,7 @@ For a session that did not write the code. You run the review; subagents do the 
 4. **Merge** findings with the same cause.
 
 5. **Disprove.** Give the findings, without who found them, to one fresh subagent that reviewed nothing. Pass `sonnet`
-   or `haiku` as its model.
+   as its model, effort medium or higher.
    Its task: try to prove each one wrong. Run it, find the guard that prevents it, or show it was there before.
    It only judges whether a finding happens — never downgrade a confirmed user-visible UI defect (broken layout,
    unstyled flash / FOUC, unreadable first paint) to minor.

@@ -10,10 +10,12 @@ import { findPan } from "./pan.js";
 import { viewSwitch } from "./panels.js";
 import { cancelOrder, forget, noteOf, order, planState, recoverState, startState } from "./send.js";
 import { askOf, askPill } from "./asks.js";
-import { RunnerControls, StartBox, driverOf, hasRunner, runOf, stageBadge } from "./runner.js";
-import { FLOW, STAGE_INDEX, WAYS, byShepherd, fmtDuration, fmtTokens, modeHelp, modeLabel, publishStage, stageSignature, unmet, stageOf, watchRoadmap } from "./stage.js";
+import { RunnerControls, StartBox, driverOf, runOf, stageBadge } from "./runner.js";
+import { linesFor, planLook, readStartMode, refreshStartable, retryStartable, startLook, startShows } from "./order.js";
+import { FLOW, STAGE_INDEX, WAYS, byShepherd, fmtDuration, fmtTokens, modeHelp, modeLabel, publishStage, stageSignature, stageOf, watchRoadmap } from "./stage.js";
+import { drawAgain, drawn } from "./drawing.js";
 import { helper, samePath } from "./env.js";
-import { GLASS, GLASS_STRONG, LINE, button, display, infoIcon, label, mono, openAutomapDialog, openModeLabelDialog, openRiskWarningDialog, openSetupWizardDialog, openStepConfigDialog, veil } from "./ui.js";
+import { GLASS, GLASS_STRONG, LINE, button, display, infoIcon, label, mono, openAutomapDialog, openModeLabelDialog, openRiskWarningDialog, openSetupWizardDialog, openStepConfigDialog, veil, relations } from "./ui.js";
 
 const FILE = "roadmap.json";
 const list = (x) => Array.isArray(x) ? x : [];
@@ -158,12 +160,17 @@ const harnessFor = (step, map) => {
   return h ? [h[0], h[1], effective, pick && HARNESS[pick] ? pick : null] : null;
 };
 
+// One line under the Start button or the version: plain text that wraps, with its full text as the tooltip.
+const infoLine = (key, text, color, tip) => div().id(key).text_size(11.5).line_height("16px").text_color(color).whitespace_normal().child(text)
+  .when(Boolean(tip), (el) => el.tooltip(tip));
+
 const RISK_TONE = (t, r) => r === "high" ? t.blocked : r === "normal" ? t.working : t.dim;
 
 export default class Diagram {
   init(cx) {
     this.forPan = props()?.for === "pan";
     this.handle = cx.focus_handle();
+    drawAgain(this, cx);
     this.folder = undefined;
     this.picked = new Map(); // folder -> selected version string
     this.map = null;
@@ -408,7 +415,8 @@ export default class Diagram {
         const here = s === "active" || s === "orchestrator" || s === "waiting" || s === "ready";
         const isExecActive = st && (i - 1) === activeExecIdx;
         const who = isExecActive
-          ? s === "orchestrator" ? `Via ${driver.label}${driver.who && driver.who !== driver.label ? ` (${driver.who})` : ""}`
+          ? s === "orchestrator" && driver.working ? driver.working.names.join(", ")
+            : s === "orchestrator" ? `Via ${driver.label}${driver.who && driver.who !== driver.label ? ` (${driver.who})` : ""}`
             : atWork.length ? atWork.join(", ") : st.waiting ? null : s === "stopped" ? "Runner stopped" : activeRun?.alive ? (activeRun.say || `${modeLabel("barrage")} working`) : "Nobody at work now"
           : null;
         const topBar = here || s === "stopped" ? stateColor(s) : s === "done" ? t.done + "80" : "#00000000";
@@ -571,13 +579,30 @@ export default class Diagram {
 
   // Takes the keyboard when it comes into view: the terminal behind it is out of sight, and what is
   // typed must not land in it, or in another agent.
-  render(cx) {
+  render(cx) { return drawn(this, () => this.draw(cx)); }
+
+  draw(cx) {
     const me = this.forPan ? "pan" : "lead";
     if (roadmaps.shown !== me && roadmapShown() === me) {
       roadmaps.shown = me;
       cx.spawn(async (cx) => { await cx.sleep(60); if (roadmapShown() === me) this.handle.focus(); });
     }
     return div().id(`roadmap-${me}`).track_focus(this.handle).size_full().child(this.view(cx));
+  }
+
+  // What keeps Start from being pressed, under the header: the reasons, or what the answer is doing, and Try again
+  // when the answer failed. Full width, so long reasons wrap.
+  startNotes(t, v, look) {
+    const folder = this.folder, msgs = look.reasons.length ? look.reasons : look.text ? [look.text] : [];
+    return v_flex().w_full().gap(4)
+      .children(msgs.map((m, i) => infoLine(`diag-startable-${v.version}-${i}`, m, look.retry ? t.blocked : t.muted)))
+      .when(look.retry, (el) => el.child(button(t, `diag-startable-retry-${v.version}`, "Try again", (cx) => retryStartable(this.folder, this.text, cx, () => this.folder === folder), { tip: "Asks again whether it can start" })));
+  }
+
+  startButton(t, v, look) {
+    const label = `Start ${v.version}`;
+    if (!look.enabled) return button(t, `diag-start-${v.version}`, label, () => {}, { off: true, tip: look.tip || label });
+    return button(t, `diag-start-${v.version}`, label, (cx) => this.ask(v.version, cx), { strong: true, tip: "Builds, reviews, tests, merges and deploys this version, then checks it live and runs a retro. Asks once more to confirm" });
   }
 
   view(cx) {
@@ -604,6 +629,10 @@ export default class Diagram {
     }
     if (!orch) return v_flex().size_full().p(24).child(div().text_size(13).text_color(t.dim).child("Select a shepherd to view its roadmap."));
     if (!this.map) return v_flex().size_full().p(24).child(div().text_size(13).text_color(t.dim).child("No roadmap.json found for this project."));
+    // The answer Start reads is asked again when roadmap.json, a runner or the mode changed (order.js).
+    readStartMode();
+    const folderNow = this.folder;
+    refreshStartable(folderNow, this.text, cx, () => this.folder === folderNow);
 
     const versions = list(this.map.versions);
     const running = versions.filter((v) => v.stage?.at && v.status !== "current");
@@ -622,7 +651,6 @@ export default class Diagram {
     const st = stageOf(v);
     const isShipped = v.status === "current" || v.status === "released";
     const isFuture = v.status === "planned" || v.status === "proposed";
-    const hasRunning = versions.some((x) => x.stage?.at) || hasRunner(this.folder);
     const activeRun = runOf(this.folder, v.version);
     const driver = st ? driverOf(this.folder, v.version, st) : null;
     const badge = st ? stageBadge(t, this.folder, v.version, st) : null;
@@ -631,15 +659,16 @@ export default class Diagram {
     const runner = this.runner.view(t, "diag", this.folder, v.version, st?.waiting, st, { way: v.way || st?.way, term: orch?.terminal ?? null, leadName, harness });
     const planning = !st && isFuture ? planState(this.folder, v) : null;
     const startingOrder = !st && isFuture ? startState(this.folder, v) : null;
-    const canPlan = !st && !isShipped && isFuture;
-    const first = unmet(versions, v);
-    const canStart = v.ready === true && !st && !planning && !startingOrder && !activeRun?.continue && !hasRunning && !first.length && isFuture;
+    const mayPlan = !st && !activeRun?.alive && !isShipped && isFuture ? planLook(this.folder, v.version) : null, canPlan = Boolean(mayPlan?.show);
+    const canStart = startShows({ status: v.status, ready: v.ready === true, begun: Boolean(st || activeRun?.alive), busy: Boolean(planning || startingOrder), continueOn: Boolean(activeRun?.continue) });
+    // What Start says, and the lines under the version: the answer decides both (order.js).
+    const look = startLook(this.folder, v.version, { show: canStart }), lines = linesFor(this.folder, v.version, look.reasons);
     const confirming = this.starting.version === v.version && !planning && !startingOrder;
     const note = noteOf(this.folder, v);
     const recoverOrder = st ? recoverState(this.folder, v) : null;
     const showNote = Boolean(note) && !(startingOrder && note.kind === "start") && !(Boolean(recoverOrder) && note.kind === "recover");
     const activeExecIdx = st ? (STAGE_INDEX[st.at] ?? -1) : -1;
-    const atWork = st ? this.atWork(orch, st.at, st.way) : [];
+    const atWork = driver?.working ? driver.working.names : st ? this.atWork(orch, st.at, st.way) : [];
     const activeHarness = normHarness(harness) ?? normHarness(runsOn);
     const activeHarnessInfo = HARNESS[activeHarness] ?? null;
     const noSolo = Boolean(activeHarness) && activeHarness !== "claude" && activeHarness !== "agy";
@@ -753,16 +782,15 @@ export default class Diagram {
             .bg(GLASS).border(1).border_color(LINE).hover((s) => s.bg(GLASS_STRONG)).tooltip("Open in Jira")
             .on_click(() => exec(helper(), ["open", v.url]).catch(() => null))
             .child(mono("Jira ↗", 10.5).text_color(t.muted))))
-          .when(Boolean(st), (el) => el.child(mono(badge.text, 11).px(7).py(2).rounded(5)
-            .bg(badge.color + "26").text_color(badge.color)))
-          .when(!st && isFuture && first.length > 0, (el) => el.child(mono(`Needs ${first.join(", ")} first`, 11).px(7).py(2).rounded(5).bg(GLASS_STRONG).text_color(t.muted)))
-          .when(!st && v.ready === true && !first.length, (el) => el.child(mono("Ready to start", 11).px(7).py(2).rounded(5).bg(t.accent + "26").text_color(t.accent)))
+          .when(Boolean(st), (el) => el.child(mono(badge.text, 11).id(`diag-stage-${v.version}`).px(7).py(2).rounded(5)
+            .bg(badge.color + "26").text_color(badge.color).when(Boolean(badge.tip), (x) => x.tooltip(badge.tip))))
+          .when(!st && v.ready === true && look.enabled, (el) => el.child(mono("Ready to start", 11).px(7).py(2).rounded(5).bg(t.accent + "26").text_color(t.accent)))
           .when(!st && Boolean(v.flagged), (el) => el.child(mono(`Flagged: ${v.flagged}`, 11).px(7).py(2).rounded(5).bg(t.blocked + "26").text_color(t.blocked)))
           .when(!st && isShipped, (el) => el.child(mono(v.date ? `Shipped ${v.date}` : "Shipped", 11).px(7).py(2).rounded(5).bg(t.done + "26").text_color(t.done)))
           .child(div().flex_1())
           .when(canPlan, (el) => el.child(button(t, `diag-plan-${v.version}`, planning ? (planning === "sending" ? "Sending" : "Planning") : v.flagged || v.ready ? "Re-plan" : "Plan",
             (cx) => this.plan(v.version, cx),
-            { strong: !v.ready && !planning, off: Boolean(planning), tip: planning ? `${leadName} is at it` : "Grooms the version's specs, challenges them with a fresh agent, and marks it ready to start (never builds yet)" })))
+            { strong: !v.ready && !planning, off: Boolean(planning) || !mayPlan.enabled, tip: planning ? `${leadName} is at it` : mayPlan.tip || "Grooms the version's specs, challenges them with a fresh agent, and marks it ready to start (never builds yet)" })))
           .when(!st && Boolean(startingOrder), (el) => el.child(h_flex().gap(8).items_center()
             .child(button(t, `diag-starting-${v.version}`,
               startingOrder === "waiting" ? `Waiting for your unsent text in ${leadName}'s chat` : "Sending…",
@@ -771,16 +799,16 @@ export default class Diagram {
             .child(button(t, `diag-cancel-start-${v.version}`, "Cancel",
               (cx) => cancelOrder(this.folder, v.version, "start", cx),
               { tip: "Stop waiting to send Start to the shepherd" }))))
-          .when(canStart && !confirming, (el) => el.child(button(t, `diag-start-${v.version}`, `Start ${v.version}`,
-            (cx) => this.ask(v.version, cx),
-            { strong: true, tip: "Builds, reviews, tests, merges and deploys this version, then checks it live and runs a retro. Asks once more to confirm" }))))
+          .when(look.show && !confirming, (el) => el.child(this.startButton(t, v, look))))
+        .when(look.show && !confirming && (look.reasons.length > 0 || Boolean(look.text)), (el) => el.child(this.startNotes(t, v, look)))
         .when(Boolean(v.goal), (el) => el.child(div().text_size(13).line_height("19px").text_color(t.muted).whitespace_normal().child(String(v.goal))))
+        .when(lines.length > 0, (el) => el.child(relations(t, `diag-rel-${v.version}`, lines)))
         .when(specs.length > 0, (el) => el.child(h_flex().w_full().h(3).gap(2).pt(2)
           .children(specs.map((s) => div().h(3).flex_1().rounded(1)
             .bg(s.status === "complete" ? t.done : s.status === "in_progress" ? t.working : s.status === "blocked" ? t.blocked : veil("20"))))))
         .when(Boolean(runner), (el) => el.child(runner))
         .when(confirming, (el) => el.child(this.starting.view(t, `diag-${v.version}`,
-          { leadName, harness, start: (way, version, cx) => this.launch(way, version, cx) })))
+          { leadName, harness, folder: this.folder, text: this.text, start: (way, version, cx) => this.launch(way, version, cx) })))
         .when(showNote, (el) => el.child(h_flex().w_full().gap(8).items_center()
           .child(div().flex_1().min_w(0).whitespace_normal().text_size(12).text_color(note.err ? t.blocked : note.waits ? t.muted : t.done).child(note.text))
           .when(Boolean(note.canCancel), (x) => x.child(button(t, `diag-cancel-plan-${v.version}`, "Cancel",

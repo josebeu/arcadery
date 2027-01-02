@@ -413,7 +413,7 @@ var lookNow = func(terminal string) (glance, error) { return theDesk{ctx: contex
 // busyWith is another runner of the project that is at work on a version.
 func busyWith(folder string) *run {
 	for _, x := range allRuns() {
-		if x.Folder == folder && x.Pid != os.Getpid() && x.alive() && !x.handedOver() {
+		if sameFolder(x.Folder, folder) && x.Pid != os.Getpid() && x.alive() && !x.handedOver() {
 			return x
 		}
 	}
@@ -424,7 +424,7 @@ func busyWith(folder string) *run {
 // ~/.config/herdr-app/mine/pan, whose git toplevel is ~/.config/herdr-app.
 func (w *workflow) repoRoot() string {
 	pan := cleanPath(panDir())
-	if w.folder == pan {
+	if sameFolder(w.folder, pan) {
 		return filepath.Dir(filepath.Dir(pan))
 	}
 	return w.folder
@@ -432,7 +432,7 @@ func (w *workflow) repoRoot() string {
 
 // prepare refuses what can't be carried, and finds the run there was or begins one.
 func (w *workflow) prepare() error {
-	_, r, v, err := w.read()
+	_, _, v, err := w.read()
 	if err != nil {
 		return err
 	}
@@ -446,18 +446,48 @@ func (w *workflow) prepare() error {
 	if err != nil {
 		return fmt.Errorf("%s isn't a git project", w.folder)
 	}
-	if cleanPath(top) != w.repoRoot() {
+	if !sameFolder(top, w.repoRoot()) {
 		return fmt.Errorf("%s is inside another git project (%s): the runner works on a whole one", w.folder, top)
 	}
-	for _, x := range r.objects("versions") {
-		if st, _ := x.get("stage").(*object); st != nil && x != v {
-			return fmt.Errorf("%s is in %s: one version at a time", x.text("version"), st.text("at"))
+	// From the look at what else runs to the saved run no other start can come between: they all take
+	// the roadmap's lock.
+	p, chief := placeOf(v), ""
+	if p.at == "" && p.ready {
+		chief, _ = w.desk.orchestrator(w.folder) // it can take a while: not with the roadmap locked
+	}
+	if err := w.change(func(root, now *object) (bool, error) {
+		v, p = now, placeOf(now)
+		return false, w.claim(root, v, p, chief)
+	}); err != nil {
+		return err
+	}
+	// Continue goes to its step without a new stage, so the way is written here too.
+	if p.at != "" && v.text("way") != barrageWay {
+		if err := w.change(func(_, v *object) (bool, error) {
+			v.set("way", barrageWay)
+			v.drop(dynamicWorkflowsField)
+			return true, nil
+		}); err != nil {
+			return err
 		}
 	}
+	return w.clear()
+}
+
+// betweenLookAndSave is where a test holds a runner.
+var betweenLookAndSave = func() {}
+
+// claim looks whether the version may be carried now and saves the run. The roadmap is locked.
+func (w *workflow) claim(r, v *object, p place, chief string) error {
+	runner := ""
 	if x := busyWith(w.folder); x != nil {
-		return fmt.Errorf("a runner is already carrying %s here", x.Version)
+		if runner = x.Version; runner == w.version {
+			return fmt.Errorf("a runner is already carrying %s here", x.Version)
+		}
 	}
-	p := placeOf(v)
+	if why := notBeside(r, v, runner); why != "" {
+		return errors.New(why)
+	}
 	old := runOf(w.folder, w.version)
 	if old != nil && p.at == "" && (old.handedOver() || len(old.Sessions) > 0) {
 		old = nil // it went back to planning since: this is another start
@@ -474,10 +504,8 @@ func (w *workflow) prepare() error {
 		if set := modeSet(); notBarrage(set) {
 			return fmt.Errorf("your mode is %s, not Barrage: the person changes it in the start box", wayNames[set])
 		}
-		if old == nil {
-			if terminal, _ := w.desk.orchestrator(w.folder); terminal == "" {
-				return errors.New("this project's shepherd isn't running: the runner needs it to check the version and to ship it")
-			}
+		if old == nil && chief == "" {
+			return errors.New("this project's shepherd isn't running: the runner needs it to check the version and to ship it")
 		}
 	case "build", "review", "test":
 		if old == nil || old.Worktree == "" || old.State == takenState {
@@ -496,20 +524,8 @@ func (w *workflow) prepare() error {
 			w.resumeBudget(s, w.desk.now())
 		}
 	}
-	if err := w.r.save(); err != nil {
-		return err
-	}
-	// Continue goes to its step without a new stage, so the way is written here too.
-	if p.at != "" && v.text("way") != barrageWay {
-		if err := w.change(func(_, v *object) (bool, error) {
-			v.set("way", barrageWay)
-			v.drop(dynamicWorkflowsField)
-			return true, nil
-		}); err != nil {
-			return err
-		}
-	}
-	return w.clear()
+	betweenLookAndSave()
+	return w.r.save()
 }
 
 // carry does the next thing until there is none.
@@ -949,21 +965,6 @@ func versionTouches(v *object) []string {
 	return all
 }
 
-func inTouches(file string, touches []string) bool {
-	file = strings.TrimPrefix(filepath.ToSlash(file), "./")
-	for _, raw := range touches {
-		t := strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(raw)), "./")
-		t = strings.TrimSuffix(t, "/")
-		if t == "" {
-			continue
-		}
-		if file == t || strings.HasPrefix(file, t+"/") {
-			return true
-		}
-	}
-	return false
-}
-
 // checkScope stops before review when a builder commit edits files outside the union of its
 // version's declared spec touches (skipped cleanly when no spec declares touches).
 func (w *workflow) checkScope(v *object, s *session) error {
@@ -971,27 +972,19 @@ func (w *workflow) checkScope(v *object, s *session) error {
 	if len(touches) == 0 {
 		return nil
 	}
-	out, err := git(w.repoRoot(), "diff", "--name-only", w.r.Base+".."+s.Commit)
+	_, r, _, err := w.read()
+	if err != nil {
+		return err
+	}
+	files, err := changedFiles(w.repoRoot(), w.r.Base, s.Commit)
 	if err != nil {
 		return fmt.Errorf("could not check spec touches scope: %w", err)
 	}
-	seen := map[string]bool{}
-	var outside []string
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.TrimSpace(line)
-		if f == "" || seen[f] {
-			continue
-		}
-		seen[f] = true
-		if !inTouches(f, touches) {
-			outside = append(outside, f)
-		}
-	}
+	outside := undeclared(r, files, touches)
 	if len(outside) == 0 {
 		return nil
 	}
-	slices.Sort(outside)
-	list := strings.Join(outside, ", ")
+	list := shortList(outside)
 	if terminal, _ := w.desk.orchestrator(w.folder); terminal != "" {
 		w.desk.send(terminal, fmt.Sprintf("Barrage: %s edited files outside its version's declared touches before review: %s. Review was not started. Decide with the person whether to revert them or update the specs' touches, then press Continue.", w.version, list))
 	}
@@ -2890,6 +2883,37 @@ func arcaderyPath() string {
 // --- git
 
 func git(folder string, args ...string) (string, error) {
+	out, err := gitWhole(folder, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitWhole is git without its answer trimmed: a file's name can begin with a space.
+func gitWhole(folder string, args ...string) (string, error) {
+	out, err := gitSays(folder, args...)
+	return out, gitReason(err, args)
+}
+
+// gitReason is why git failed, in its own words.
+func gitReason(err error, args []string) error {
+	var failed *exec.ExitError
+	if errors.As(err, &failed) {
+		return fmt.Errorf("git %s: %s", args[0], clean(string(failed.Stderr)))
+	}
+	return err
+}
+
+// gitAsk is for a question git answers with no by ending in 1; every other failure is an error.
+func gitAsk(folder string, args ...string) (out string, yes bool, err error) {
+	out, err = gitSays(folder, args...)
+	var failed *exec.ExitError
+	if errors.As(err, &failed) && failed.ExitCode() == 1 {
+		return "", false, nil
+	}
+	return strings.TrimSpace(out), err == nil, gitReason(err, args)
+}
+
+// gitSays is what git prints and how it ended, as it is.
+func gitSays(folder string, args ...string) (string, error) {
 	env := []string{"GIT_TERMINAL_PROMPT=0", "LC_ALL=C"} // what it answers is read
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "GIT_") && !strings.HasPrefix(e, "LC_ALL=") {
@@ -2897,11 +2921,7 @@ func git(folder string, args ...string) (string, error) {
 		}
 	}
 	out, err := bounded(context.Background(), time.Minute, env, "git", append([]string{"-C", folder}, args...)...)
-	var failed *exec.ExitError
-	if errors.As(err, &failed) {
-		err = fmt.Errorf("git %s: %s", args[0], clean(string(failed.Stderr)))
-	}
-	return strings.TrimSpace(string(out)), err
+	return string(out), err
 }
 
 // latestMain is the newest commit of main that this computer or its remote has.

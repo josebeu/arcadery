@@ -50,6 +50,8 @@ actions:
   decide <id>          open Ask decision overlay for a seeded ask id
   closeDialog          close the active Arcadery dialog
   wait <seconds>
+  agents <n>           the subagents the running Solo version's session has at work, from then on; those no longer
+                       at work are done. In --roadmap, that step's "by" names the session "preview"
   hold <seconds>       the next message to the shepherd, or saving the mode, takes so long
   shepherd working|idle|blocked|none
                        what the stand-in shepherd reports; none ends it`
@@ -65,8 +67,9 @@ const (
 	previewLoads          = 30 * time.Second // the panel has its roadmap
 	previewOpens          = 30 * time.Second // the window answers
 	previewHeld           = 1200 * time.Millisecond
+	previewHidden         = " || !window()?.visible"                    // in working.js: asks nothing while hidden
 	previewAnchor         = "    this.runner = new RunnerControls();\n" // where the driver goes in roadmap & delivery
-	previewOverviewAnchor = "    this.handle = cx.focus_handle();\n"      // where the driver goes in overview
+	previewOverviewAnchor = "    this.handle = cx.focus_handle();\n"    // where the driver goes in overview
 )
 
 type previewAsked struct {
@@ -106,6 +109,7 @@ var previewActions = map[string]func(arg string) bool{
 	"closeDialog": func(x string) bool { return x == "" },
 	"wait":        isSeconds,
 	"hold":        isSeconds,
+	"agents":      func(x string) bool { n, err := strconv.Atoi(x); return err == nil && n >= 0 && n <= 20 },
 	"shepherd":    func(x string) bool { return contains([]string{"working", "idle", "blocked", "none"}, x) },
 }
 
@@ -183,6 +187,7 @@ type preview struct {
 	runnerCancel context.CancelFunc
 	runnerDone   chan struct{} // closed when the stand-in runner exits
 	n            int
+	agentsAt     int // how many made-up subagents there are
 }
 
 func (a previewAsked) show(ctx context.Context, out io.Writer) (err error) {
@@ -408,6 +413,14 @@ func (p *preview) prepare(ctx context.Context, a previewAsked) error {
 		if err := p.write("mods/arcadery/"+file, text, 0o644); err != nil {
 			return err
 		}
+	}
+	// The window may stand behind the person's others, which counts as hidden: its pictures need the numbers anyway.
+	working := p.read("mods/arcadery/working.js")
+	if strings.Count(working, previewHidden) != 1 {
+		return fmt.Errorf("mods/arcadery/working.js has no %q for the preview to leave out", previewHidden)
+	}
+	if err := p.write("mods/arcadery/working.js", strings.Replace(working, previewHidden, "", 1), 0o644); err != nil {
+		return err
 	}
 	plan := previewFile("roadmap.json")
 	if a.roadmap != "" {
@@ -788,12 +801,39 @@ func (p *preview) shepherd(ctx context.Context, status string) error {
 	return err
 }
 
+// agents writes what Claude Code would for that many subagents at work: made-up transcripts of the session
+// "preview", and a finished one for each that was at work before and no longer is.
+func (p *preview) agents(n int) error {
+	dir := filepath.Join(p.home, ".claude", "projects", "preview", "preview", "subagents")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for i := 1; i <= max(n, p.agentsAt); i++ {
+		base := filepath.Join(dir, fmt.Sprintf("agent-%d", i))
+		record := fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"stop_reason":"tool_use","content":[]}}`+"\n", time.Now().UTC().Format(time.RFC3339Nano))
+		if err := os.WriteFile(base+".jsonl", []byte(record), 0o600); err != nil {
+			return err
+		}
+		if err := os.WriteFile(base+".meta.json", []byte(fmt.Sprintf(`{"description":"build: piece %d","finished":%t}`, i, i > n)), 0o600); err != nil {
+			return err
+		}
+	}
+	p.agentsAt = max(n, p.agentsAt)
+	return nil
+}
+
 func (p *preview) act(ctx context.Context, panel string, words []string) error {
 	pause := previewHeld
 	switch arg := words[len(words)-1]; words[0] {
 	case "wait":
 		n, _ := strconv.Atoi(arg)
 		pause = time.Duration(n) * time.Second
+	case "agents":
+		n, _ := strconv.Atoi(arg)
+		if err := p.agents(n); err != nil {
+			return err
+		}
+		pause = 7 * time.Second // the app asks every five
 	case "hold":
 		if err := os.WriteFile(filepath.Join(p.home, "hold"), []byte(arg), 0o644); err != nil {
 			return err

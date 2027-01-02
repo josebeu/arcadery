@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,7 +24,8 @@ import (
 
 const roadmapUsage = `usage: arcadery roadmap <command> [--folder <project>]
   check                                  say what is wrong in roadmap.json
-  order                                  which version needs which, and which could be built side by side
+  order [--json]                         which version needs which, which could be built side by side, and
+                                         which can start now and why not
   show <spec>|<version>                  print one spec, or a version and its specs, without reading the whole file
   draft "<title>" [--why <text>] [--version <v>]
                                          add an idea as a draft spec, down the road unless told where
@@ -42,7 +45,10 @@ const roadmapUsage = `usage: arcadery roadmap <command> [--folder <project>]
                                          flock or solo, the one arcadery mode prints when one is set;
                                          --session names the session that builds it, when Arcadery
                                          doesn't know the project's shepherd
-  stage <version> review                 the build is finished
+  stage <version> review [--commit <sha>] [--why <text>]
+                                         the build is finished. --commit is needed while another version
+                                         runs or shipped beside it: what it changed is checked. From review,
+                                         another commit and --why go on in the same round
   stage <version> test --commit <sha>    the review passed on this commit
   stage <version> ship --commit <sha>    the test passed on the same commit, and it may be merged
   stage <version> live                   deployed: prove it on the real site
@@ -76,7 +82,7 @@ const roadmapUsage = `usage: arcadery roadmap <command> [--folder <project>]
 // from which stages each one can follow; "" is a ready version that hasn't begun
 var follows = map[string][]string{
 	"build":  {"", "review", "test", "ship", "live"},
-	"review": {"build", "test"},
+	"review": {"build", "test", "review"},
 	"test":   {"review"},
 	"ship":   {"test"},
 	"live":   {"ship"},
@@ -91,6 +97,7 @@ func roadmap(args []string) error {
 	folder, _ := os.Getwd()
 	var words []string
 	flags := map[string]string{}
+	var folders []string // `working` takes several
 	for i := 0; i < len(args); i++ {
 		name, isFlag := strings.CutPrefix(args[i], "--")
 		switch {
@@ -101,9 +108,30 @@ func roadmap(args []string) error {
 		case (name == "folder" || name == "why" || name == "version" || name == "commit" || name == "way" || name == "pr" || name == "terminal" || name == "command" || name == "name" || name == "run-id" || name == "kind" || workedFlags[name]) && i+1 < len(args):
 			i++
 			flags[name] = args[i]
+			if name == "folder" {
+				folders = append(folders, args[i])
+			}
 		default:
 			return errors.New(roadmapUsage)
 		}
+	}
+	if len(words) == 1 && words[0] == "working" {
+		for name := range flags {
+			if name != "folder" && name != "json" {
+				return errors.New(roadmapUsage)
+			}
+		}
+		if flags["json"] == "" {
+			return errors.New(roadmapUsage)
+		}
+		if len(folders) == 0 {
+			folders = []string{folder}
+		}
+		fmt.Print(string(workingNow(folders, time.Now())))
+		return nil
+	}
+	if len(folders) > 1 {
+		return errors.New("only `roadmap working` takes more than one --folder")
 	}
 	explicitFolder := flags["folder"]
 	if explicitFolder != "" {
@@ -134,7 +162,12 @@ func roadmap(args []string) error {
 			return err
 		}
 		if words[0] == "order" {
-			fmt.Println(order(r))
+			runner, hasGit := runnerOf(folder), sync.OnceValue(func() bool { return inGit(folder) })
+			if flags["json"] != "" {
+				fmt.Print(string(orderJSON(r, runner, hasGit)))
+			} else {
+				fmt.Println(order(r, runner, hasGit))
+			}
 			return nil
 		}
 		if words[0] == "harness" {
@@ -167,6 +200,7 @@ func roadmap(args []string) error {
 	usedBy := func(agent, id string, from time.Time) (tokenCount, error) {
 		return sessionTokens(agent, id, from, now), nil
 	}
+	var found besideCheck // by a stage that looks at what runs beside it
 	change := func(r *object, count func(from, to time.Time) tokenCount) (changed bool, err error) {
 		switch {
 		case words[0] == "draft" && len(words) == 2:
@@ -181,7 +215,7 @@ func roadmap(args []string) error {
 		case (words[0] == "stage" && len(words) == 3 || words[0] == "rollback" && len(words) == 2 || words[0] == "worked" && len(words) == 2) && carriedBy(folder, words[1]) != nil:
 			return false, fmt.Errorf("the runner is carrying %s and records its steps itself. Answer it with `arcadery roadmap answer %s go|stop \"<text>\"`; only the person stops it, in the Roadmap", words[1], words[1])
 		case words[0] == "stage" && len(words) == 3:
-			say, err = stageByHand(r, folder, words[1], words[2], flags, now, count)
+			say, err = stageChecked(r, folder, words[1], words[2], flags, found, now, count)
 		case words[0] == "rollback" && len(words) == 2:
 			say, err = rollbackWithMaxRounds(r, words[1], flags["why"], flags["again"] != "", projectMaxRounds(folder), now, count)
 		case words[0] == "worked" && len(words) == 2:
@@ -241,6 +275,11 @@ func roadmap(args []string) error {
 			return err
 		}
 		preRead = r
+		if words[0] == "stage" && len(words) == 3 && carriedBy(folder, words[1]) == nil {
+			if found, err = checkBeside(folder, r, words[1], words[2], flags["commit"], runnerOf(folder)); err != nil {
+				return err
+			}
+		}
 		if _, err := change(r, func(from, to time.Time) tokenCount {
 			n := stepTokens(folder, from, to)
 			counted[[2]int64{from.UnixNano(), to.UnixNano()}] = n
@@ -469,7 +508,7 @@ func closeMode(r *object) string {
 }
 
 func problems(r *object) []string {
-	var out []string
+	out := wrongShared(r)
 	wrong := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
 	if raw := r.get("kind"); raw != nil {
 		k := r.text("kind")
@@ -1023,13 +1062,17 @@ func stageWithMaxRounds(r *object, name, to, commit, why string, again bool, max
 	} else if list := needs(r, v); to == "build" && len(list) > 0 {
 		return "", fmt.Errorf("%s can't start yet, it needs %s", name, needsText(list))
 	}
-	if !contains(from, at) {
+	why = strings.TrimSpace(why)
+	if at == "review" && to == "review" {
+		if err := newReview(st, name, commit, why); err != nil {
+			return "", err
+		}
+	} else if !contains(from, at) {
 		if at == "" {
 			at = "not begun"
 		}
 		return "", fmt.Errorf("%s can't go to %s from here (%s)", name, to, at)
 	}
-	why = strings.TrimSpace(why)
 	next := &object{}
 	next.set("at", to)
 	switch to {
@@ -1050,6 +1093,13 @@ func stageWithMaxRounds(r *object, name, to, commit, why string, again bool, max
 		}
 		v.set("status", "planned")
 		v.drop("planning") // the build has begun
+		if st == nil {
+			moveSpecs(v, "pending", "in_progress")
+		}
+	case "review":
+		if commit != "" {
+			next.set("commit", commit)
+		}
 	case "test", "ship":
 		if len(commit) < 7 {
 			return "", fmt.Errorf("say which commit passed: --commit <sha>")
@@ -1086,6 +1136,9 @@ func stageWithMaxRounds(r *object, name, to, commit, why string, again bool, max
 		if o := takeoverOf(v); o != nil {
 			o.set("over", now.Format(time.RFC3339))
 		}
+		if to == "plan" {
+			moveSpecs(v, "in_progress", "pending")
+		}
 		recordStep(v, st, to, why, now, count)
 		v.drop("stage")
 		v.drop("ready")
@@ -1107,6 +1160,44 @@ func stageWithMaxRounds(r *object, name, to, commit, why string, again bool, max
 		return fmt.Sprintf("%s is back in build, round %d", name, round), nil
 	}
 	return fmt.Sprintf("%s is in %s", name, to), nil
+}
+
+func moveSpecs(v *object, from, to string) {
+	for _, s := range v.objects("specs") {
+		if s.text("status") == from {
+			s.set("status", to)
+		}
+	}
+}
+
+// newReview says whether a review may go on with another commit, in the same round: one that took in
+// main, or undid a file. What was found wrong goes back to build instead, which counts the round.
+func newReview(st *object, name, commit, why string) error {
+	switch had := st.text("commit"); {
+	case commit == "":
+		return fmt.Errorf("%s is in review already: for another commit, say which with --commit <sha> and why with --why <text>", name)
+	case had != "" && sameCommit(had, commit):
+		return fmt.Errorf("%s is already in review with %s", name, sha10(had))
+	case why == "":
+		return errors.New("say why another commit is reviewed: --why <text>")
+	}
+	by := st.objects("by")
+	for i, b := range by {
+		if had := st.text("commit"); had != "" && b.text("commit") != "" && !sameCommit(b.text("commit"), had) {
+			continue // of a commit this review was on before
+		}
+		// Only the same judge takes it back, and only for the same commit: a later PASS is of other code.
+		if slices.ContainsFunc(by[i+1:], func(x *object) bool {
+			return x.text("verdict") != "" && judgeOf(x) == judgeOf(b) &&
+				(x.text("commit") == b.text("commit") || sameCommit(x.text("commit"), b.text("commit")))
+		}) {
+			continue
+		}
+		if said := b.text("verdict"); said != "" && said != "PASS" {
+			return fmt.Errorf("the review said %s: send %s back with `arcadery roadmap stage %s build --why \"<what it found>\"`", said, name, name)
+		}
+	}
+	return nil
 }
 
 // recordStep appends the finishing stage's timing, transition and token usage to v.history.
@@ -1865,8 +1956,12 @@ func startPlanSendFor(folder, ver, kind, terminal, command, name string, now tim
 		if v.get("stage") == nil {
 			return fmt.Errorf("%s has not begun", ver)
 		}
-	} else if v.get("stage") != nil {
+	} else if runner := runnerOf(folder); begun(v, runner) {
 		return fmt.Errorf("%s has already begun", ver)
+	} else if k == "plan" {
+		if why := mayPlan(r, v, runner, func() bool { return inGit(folder) }); len(why) > 0 {
+			return errors.New(cantYet(oneLine(ver), "be planned", why))
+		}
 	}
 	exe, err := os.Executable()
 	if err != nil {

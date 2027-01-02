@@ -1064,3 +1064,40 @@ func TestJiraInvalidFixturesRejected(t *testing.T) {
 		t.Fatalf("draft on all-shipped Jira roadmap = %v, want --version error", err)
 	}
 }
+
+// A version that starts has its specs in progress, in every way of building, and to do again once
+// it is planned again.
+func TestSpecsFollowTheVersion(t *testing.T) {
+	statuses := func(v *object) string {
+		var out []string
+		for _, s := range v.objects("specs") {
+			out = append(out, s.text("status"))
+		}
+		return strings.Join(out, " ")
+	}
+	text := strings.Replace(going, `"specs": [
+`, `"specs": [{"id": "AB-9", "status": "complete", "title": "Done"}, {"id": "AB-8", "status": "rejected", "title": "No"},
+`, 1)
+	if text == going {
+		t.Fatal("the roadmap of these tests looks different now")
+	}
+	for _, way := range []string{"solo", "flock"} {
+		s := newWay(t)
+		s.sets(text)
+		s.must("stage", "1.1.0", "build", "--way", way)
+		if got := statuses(s.version()); got != "complete rejected in_progress" {
+			t.Errorf("%s started: %s", way, got)
+		}
+		s.must("stage", "1.1.0", "plan", "--why", "not yet")
+		if got := statuses(s.version()); got != "complete rejected pending" {
+			t.Errorf("%s planned again: %s", way, got)
+		}
+	}
+	d := newStand(t) // Barrage
+	if err := d.start(); err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(d.version()); got != "in_progress" {
+		t.Errorf("barrage: %s", got)
+	}
+}

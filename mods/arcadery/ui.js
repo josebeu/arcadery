@@ -2,7 +2,7 @@
 // buttons, Atkinson Hyperlegible for everything read, DM Mono for data only. No italics, no
 // tracked capitals. Panels are glass: the window's background shows through them.
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { openOverlay } from "herdr";
 
 export const MONO = "DM Mono", DISPLAY = "Plus Jakarta Sans";
@@ -67,6 +67,13 @@ export function infoIcon(t, id, tip) {
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(mono("i", 9.5).text_color(t.muted));
 }
+
+// How a version stands to the others (order.js linesFor): a row each, its label, then the version numbers.
+export const relations = (t, key, rows) => v_flex().w_full().gap(6).children(rows.map((row, i) => h_flex().w_full().gap(10).items_start()
+  .child(div().w(104).flex_none().text_size(11.5).line_height("19px").text_color(t.dim).child(row.label))
+  .child(h_flex().flex_1().min_w(0).flex_wrap().gap(4).children(row.versions.map((v) => mono(v.version, 11).id(`${key}-${i}-${v.version}`)
+    .px(6).line_height("19px").rounded(4).bg(GLASS_STRONG).text_color(t.muted)
+    .when(Boolean(v.tip), (el) => el.tooltip(v.tip).hover((x) => x.text_color(t.foreground))))))));
 
 export function openArcaderyDialog(props, { width = 640, height = 620 } = {}) {
   return openOverlay({ mod: "arcadery-dialog", kind: "dialog", modal: true, frame: "none", width, height, props });

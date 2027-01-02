@@ -22,12 +22,47 @@ const barrageWay, flockWay, soloWay = "barrage", "flock", "solo"
 
 // stageByHand is `arcadery roadmap stage`: the step itself, then what its way asks for.
 func stageByHand(r *object, folder, name, to string, flags map[string]string, now time.Time, count func(from, to time.Time) tokenCount) (string, error) {
+	found, err := checkBeside(folder, r, name, to, flags["commit"], runnerOf(folder))
+	if err != nil {
+		return "", err
+	}
+	return stageChecked(r, folder, name, to, flags, found, now, count)
+}
+
+// runnerOf is the version a living Barrage runner of the project has, "" when there is none.
+func runnerOf(folder string) string {
+	if x := busyWith(folder); x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func inGit(folder string) bool {
+	_, in, err := gitTop(folder)
+	return in && err == nil
+}
+
+// stageChecked is stageByHand with what checkBeside found, which must still hold.
+func stageChecked(r *object, folder, name, to string, flags map[string]string, found besideCheck, now time.Time, count func(from, to time.Time) tokenCount) (string, error) {
 	v, err := version(r, name)
 	if err != nil {
 		return "", err
 	}
+	runner := runnerOf(folder)
+	if found.saw != "" && found.saw != besideState(r, v, runner) {
+		return "", errMeanwhile
+	}
 	was, _ := v.get("stage").(*object)
-	say, err := stageWithMaxRounds(r, name, to, flags["commit"], flags["why"], flags["again"] != "", projectMaxRounds(folder), now, count)
+	if to == "build" && was == nil {
+		if why := mayStart(r, v, runner, func() bool { return inGit(folder) }); len(why) > 0 {
+			return "", errors.New(cantStart(name, why))
+		}
+	}
+	commit := flags["commit"]
+	if found.commit != "" {
+		commit = found.commit
+	}
+	say, err := stageWithMaxRounds(r, name, to, commit, flags["why"], flags["again"] != "", projectMaxRounds(folder), now, count)
 	if err != nil {
 		return "", err
 	}
@@ -36,7 +71,7 @@ func stageByHand(r *object, folder, name, to string, flags map[string]string, no
 		if way != "" || session != "" {
 			return "", errors.New("--way and --session go with a version's first build: after that the way stays")
 		}
-		return say, passed(r, v, was, name, to, flags["commit"])
+		return say, passed(r, v, was, name, to, commit)
 	}
 	if way != "" && way != flockWay && way != soloWay {
 		return "", fmt.Errorf("--way is solo or flock, not %q (the runner writes barrage itself)", way)
@@ -178,19 +213,50 @@ func closable(folder, name string, fetch bool) (tag string, err error) {
 	return res.tag, err
 }
 
-func defaultBranch(top string) string {
-	if ref, err := git(top, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
-		ref = strings.TrimSpace(ref)
-		if b := strings.TrimPrefix(ref, "refs/remotes/origin/"); b != "" && b != ref {
-			return b
-		}
+// remoteOf is the remote that the default branch is kept on: origin, or the only one there is. It is ""
+// when there is none.
+func remoteOf(top string) (string, error) {
+	said, err := git(top, "remote")
+	if err != nil {
+		return "", err
 	}
-	for _, b := range []string{"main", "master"} {
-		if sha, err := git(top, "rev-parse", "--verify", "--quiet", "refs/heads/"+b+"^{commit}"); err == nil && strings.TrimSpace(sha) != "" {
-			return b
-		}
-		if sha, err := git(top, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+b+"^{commit}"); err == nil && strings.TrimSpace(sha) != "" {
-			return b
+	switch names := strings.Fields(said); {
+	case contains(names, "origin"):
+		return "origin", nil
+	case len(names) == 1:
+		return names[0], nil
+	case len(names) > 1:
+		return "", errors.New("the project has several remotes and none is called origin: call the one its releases go to origin, with `git remote rename <name> origin`")
+	}
+	return "", nil
+}
+
+// remoteHead is the default branch of a remote as it was last written down here, "" when it wasn't.
+func remoteHead(top, remote string) string {
+	ref, err := git(top, "symbolic-ref", "--quiet", "refs/remotes/"+remote+"/HEAD")
+	if b, ok := strings.CutPrefix(strings.TrimSpace(ref), "refs/remotes/"+remote+"/"); err == nil && ok {
+		return b
+	}
+	return ""
+}
+
+func defaultBranch(top string) string {
+	remote, _ := remoteOf(top)
+	if remote == "" {
+		remote = "origin" // one that is gone may have left its branches
+	}
+	if b := remoteHead(top, remote); b != "" {
+		return b
+	}
+	names := []string{"main", "master"}
+	if set, err := git(top, "config", "--get", "init.defaultBranch"); err == nil && strings.TrimSpace(set) != "" {
+		names = append(names, strings.TrimSpace(set))
+	}
+	for _, b := range names {
+		for _, ref := range []string{"refs/heads/" + b, "refs/remotes/" + remote + "/" + b} {
+			if sha, err := git(top, "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err == nil && strings.TrimSpace(sha) != "" {
+				return b
+			}
 		}
 	}
 	return "main"
@@ -336,13 +402,13 @@ func closableFor(folder, name, mode string, opts closeOpts) (closeResult, error)
 // lead.json names the folder. ok is false for a project without one.
 func shepherdOf(folder string) (s sitter, ok bool) {
 	folder = cleanPath(folder)
-	if folder == cleanPath(panDir()) {
+	if sameFolder(folder, panDir()) {
 		return sitter{name: "Pan", legacyName: "Jack", home: panDir()}, true
 	}
 	files, _ := filepath.Glob(filepath.Join(mineDir(), "leads", "*", "lead.json"))
 	for _, f := range files {
 		var l lead
-		if text, err := os.ReadFile(f); err == nil && json.Unmarshal(text, &l) == nil && l.Folder != "" && cleanPath(l.Folder) == folder {
+		if text, err := os.ReadFile(f); err == nil && json.Unmarshal(text, &l) == nil && l.Folder != "" && sameFolder(l.Folder, folder) {
 			return sitter{name: l.Name, home: filepath.Dir(f)}, true
 		}
 	}

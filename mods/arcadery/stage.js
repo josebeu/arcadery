@@ -75,18 +75,24 @@ export function summarizeMap(map) {
     }
     return out;
   };
-  const running = versions.find((v) => v.stage?.at);
+  const going = versions.filter((v) => v.stage?.at), running = going[0];
+  const one = (v) => ({
+    ...meta(v),
+    version: v.version,
+    at: v.stage.at,
+    round: Number(v.stage.round ?? 1),
+    from: v.stage.from ?? "",
+    why: v.stage.why ?? "",
+    waiting: v.stage.waiting ?? "",
+    name: v.name ?? "",
+    way: v.way ?? "",
+  });
   if (running) {
     return {
-      ...meta(running),
-      version: running.version,
-      at: running.stage.at,
-      round: Number(running.stage.round ?? 1),
-      from: running.stage.from ?? "",
-      why: running.stage.why ?? "",
-      waiting: running.stage.waiting ?? "",
-      name: running.name ?? "",
-      way: running.way ?? "",
+      // Any of them, not only the first: working.js asks for its subagents.
+      ...(going.some((v) => v.way === "solo") ? { solo: true } : {}),
+      ...one(running),
+      ...(going.length > 1 ? { beside: going.slice(1).map(one) } : {}), // working.js picks the one to show
     };
   }
   const ready = versions.find((v) => v.ready === true && (v.status === "planned" || v.status === "proposed"));
@@ -97,20 +103,6 @@ export function summarizeMap(map) {
   const next = versions.find((v) => v.status === "planned" || v.status === "proposed");
   if (next) return { ...meta(next), version: next.version, next: true, name: next.name ?? "" };
   return null;
-}
-
-// The versions `v` waits for: they hold a spec that one of its specs comes `after` and haven't
-// shipped. `arcadery roadmap` (needs.go) works it out the same way and refuses the start.
-export function unmet(versions, v) {
-  const out = new Set();
-  for (const s of v?.specs ?? []) {
-    if (s.status === "complete") continue;
-    for (const id of Array.isArray(s.after) ? s.after : []) {
-      const home = versions.find((x) => (x.specs ?? []).some((y) => y.id === id));
-      if (home && home !== v && home.status !== "released" && home.status !== "current") out.add(home.version);
-    }
-  }
-  return [...out];
 }
 
 export function summarizeCosts(map) {

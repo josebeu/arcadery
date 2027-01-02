@@ -12,6 +12,7 @@ import { buildVersion } from "./brand.js";
 import { crew as panCrew } from "./crew.js";
 import { barrageProjects, barrageRow } from "./line.js";
 import { stageBadge } from "./runner.js";
+import { shownStage } from "./working.js";
 import { AskForm, askHead, askOf, decide, decisions, stuck } from "./asks.js";
 import { modeHelp, modeLabel } from "./stage.js";
 import { GLASS, GLASS_STRONG, LINE, MONO, PANEL, button, display, infoIcon, label, mono, openAutomapDialog, openModeLabelDialog, openSetupWizardDialog, veil, sheet } from "./ui.js";
@@ -159,7 +160,7 @@ export default class Overview {
       terminal: panTerm?.address ?? null,
       boss: panTerm ? (all.find((a) => a.address === panTerm.address) ?? panTerm) : null,
       crew: panHelpers,
-      stage: stageMap[panFolder] ?? null,
+      stage: shownStage(panFolder, stageMap[panFolder]) ?? null,
       cost: costMap[panFolder] ?? null,
     };
     const teams = [...led().map(({ lead, space, terminal }) => {
@@ -168,7 +169,7 @@ export default class Overview {
         lead, space, terminal,
         boss: all.find((a) => a.address === terminal) ?? null,
         crew: all.filter((a) => a.space === space.id && a.address !== terminal),
-        stage: stageMap[folderKey] ?? null,
+        stage: shownStage(folderKey, stageMap[folderKey]) ?? null,
         cost: costMap[folderKey] ?? null,
       };
     }), panTeam];
@@ -265,11 +266,12 @@ export default class Overview {
             .bg(t.working + "1a").text_color(t.working)));
       };
       const ask = boss ? askOf(boss.address) : null;
-      const mood = ask || stage?.waiting ? "blocked" : (boss?.status ?? "off");
+      const badge = stage?.at ? stageBadge(t, space.folder, stage.version, stage) : null;
+      // Its subagents work while the shepherd only waits for them.
+      const mood = ask || stage?.waiting || boss?.status === "blocked" ? "blocked" : badge?.working ? "working" : (boss?.status ?? "off");
       const said = boss ? says.get(boss.address) : "";
       const line = ask ? ask.questions[0].text : (mood === "working" || mood === "blocked") && said ? said
         : { working: "Working", blocked: "Needs you", done: "Done. Have a look", off: terminal ? "Waiting in its session" : "Waking up" }[mood] ?? "Ready when you are";
-      const badge = stage?.at ? stageBadge(t, space.folder, stage.version, stage) : null;
       const topBar = mood === "blocked" ? t.blocked : mood === "working" ? t.working : badge ? badge.color : stage?.ready ? t.accent : veil("24");
 
       return v_flex().id(`project-card-${lead.id}`).flex_1().min_w(360).rounded(12).overflow_hidden().bg(PANEL).border(1).border_color(mood === "blocked" ? t.blocked : LINE)

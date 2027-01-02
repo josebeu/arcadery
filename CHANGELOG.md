@@ -4,6 +4,25 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.3.1] - 2027-01-01
+
+### Added
+
+- You can build two versions of a project at the same time. Start is pressable only when a version needs nothing that hasn't shipped and changes nothing a running version is changing. Otherwise the button is greyed and says why.
+- Plan is greyed too, and says why, while a version needs one that hasn't shipped or can't run beside one that is running.
+- An opened version shows what it needs, what needs it, and which versions it can't run beside.
+- When two versions run side by side, Arcadery checks what each one really changed before its review, its test and its release. They ship one at a time, in number order.
+- `shared_files` in `roadmap.json` names files every version may add to, like a changelog.
+- While a Single-Harness version is built or reviewed by subagents on Claude Code, the Roadmap, Delivery, the top bar and the Overview show how many are working and how many are done.
+- `arcadery roadmap order --json` and `arcadery roadmap working --json` give the same answers to your own scripts.
+- `arcadery export-clean` refuses to export, and writes nothing, when a file still has the name of one of your own projects or shepherds.
+
+### Changed
+
+- The skills use no Claude subagent below Sonnet on medium effort. Haiku is no longer used.
+- Specs turn to In progress when their version starts, in every mode, and back to To do when it returns to planning.
+- Two Pipeline runs in one project no longer start together, also when the folder is written in another case or reached through a link.
+
 ## [1.3.0] - 2027-01-01
 
 ### Added
@@ -181,7 +200,8 @@ All notable changes to Arcadery are written here. The format is [Keep a Changelo
 - Codex is offered for reviews only. Builds and tests stay on the other agents, and the reason is shown if you try.
 - OpenCode in Barrage uses the local Qwen model on Splash. If Splash isn't running, Barrage says so before it starts.
 
-[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/josebeu/arcadery/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/josebeu/arcadery/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/josebeu/arcadery/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/josebeu/arcadery/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/josebeu/arcadery/compare/v1.2.0...v1.2.1
