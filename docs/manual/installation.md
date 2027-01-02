@@ -13,6 +13,7 @@ Arcadery runs on top of the [Herdr](https://herdr.dev) desktop app ([herdrdev/he
   - Codex (`codex`)
   - Grok Build (`grok`)
   - OpenCode (`opencode`)
+  - Mistral Vibe (`vibe`; runs Pan and the shepherds, not Pipeline steps)
 
 ## Get Arcadery
 

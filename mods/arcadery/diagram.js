@@ -155,7 +155,7 @@ const harnessFor = (step, map) => {
   if (!["build", "review", "test"].includes(step)) return null;
   const pick = map?.harness?.[step];
   const key = pick && HARNESS[pick] ? pick : runsOn;
-  const effective = (step === "test" && (key === "grok" || key === "opencode")) || (step !== "review" && key === "codex") ? "claude" : key;
+  const effective = key === "vibe" || (step === "test" && (key === "grok" || key === "opencode")) || (step !== "review" && key === "codex") ? "claude" : key;
   const h = HARNESS[effective];
   return h ? [h[0], h[1], effective, pick && HARNESS[pick] ? pick : null] : null;
 };

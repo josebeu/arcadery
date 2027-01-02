@@ -30,6 +30,7 @@ const HARNESSES = [
   ["codex", "codex", "Codex", "icons/codex.svg", "codex"],
   ["grok", "grok", "Grok Build", "icons/grok.svg", "grok"],
   ["opencode", "opencode", "OpenCode", "icons/opencode.svg", ""],
+  ["vibe", "vibe", "Mistral Vibe", "mods/arcadery/vibe.svg", ""],
 ];
 
 // Once a limit is reached it is the only one that matters: the service shows just that.

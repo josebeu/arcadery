@@ -79,7 +79,7 @@ Designed for structured software and AI engineering: SDLC-native, spec-driven, h
 
 - [Herdr](https://herdr.dev) desktop app (opened once so `~/.config/herdr-app` exists)
 - **Go 1.26+** and **Git**
-- At least one supported AI coding harness CLI: **Claude Code** (`claude`), **Antigravity** (`agy`), **Codex** (`codex`), **Grok Build** (`grok`), or **OpenCode** (`opencode`)
+- At least one supported AI coding harness CLI: **Claude Code** (`claude`), **Antigravity** (`agy`), **Codex** (`codex`), **Grok Build** (`grok`), **OpenCode** (`opencode`), or **Mistral Vibe** (`vibe`)
 
 ### Install &amp; Launch (macOS / Linux)
 
@@ -129,7 +129,7 @@ Full instructions (including Windows PowerShell without admin rights, git-tracke
     </td>
     <td width="50%" valign="top">
       <h3>Harness-Agnostic (BYO Harness)</h3>
-      Run Claude Code, Antigravity, Codex, Grok Build, or OpenCode. Switch Pan and every shepherd together from the bottom bar as usage limits shift, carrying conversation context along automatically.
+      Run Claude Code, Antigravity, Codex, Grok Build, OpenCode, or Mistral Vibe. Switch Pan and every shepherd together from the bottom bar as usage limits shift, carrying conversation context along automatically.
     </td>
   </tr>
   <tr>

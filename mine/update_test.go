@@ -548,3 +548,19 @@ func assertFileContent(t *testing.T, path, want string) {
 		t.Fatalf("file %s content mismatch:\n got: %q\nwant: %q", path, string(got), want)
 	}
 }
+
+func TestExtraReleaseOrder(t *testing.T) {
+	order := []string{"v1.3.1", "v1.3.1-2", "v1.3.1-10", "v1.3.2"}
+	for i := 1; i < len(order); i++ {
+		a, okA := parseSemVer(order[i-1])
+		b, okB := parseSemVer(order[i])
+		if !okA || !okB || a.compare(b) != -1 || b.compare(a) != 1 {
+			t.Errorf("%s should come before %s", order[i-1], order[i])
+		}
+	}
+	for _, bad := range []string{"v1.3.1-0", "v1.3.1-rc1", "v1.3.1-2-gabcdef", "v1.3.1-"} {
+		if _, ok := parseSemVer(bad); ok {
+			t.Errorf("%s was taken for a release", bad)
+		}
+	}
+}

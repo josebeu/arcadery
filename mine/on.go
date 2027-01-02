@@ -18,14 +18,14 @@ import (
 	"unicode/utf8"
 )
 
-// Pan and the shepherds run on Claude Code, Antigravity, Codex, Grok Build or OpenCode, all on
+// Pan and the shepherds run on Claude Code, Antigravity, Codex, Grok Build, OpenCode or Mistral Vibe, all on
 // the same one: mine/on says which (Claude Code when missing). `mine on <agent>` changes it, and each
 // session moves by itself (keepGoing watches the file). On each agent a session keeps one conversation
 // and goes back to it; what was said on the others meanwhile goes along in LAST.md (talk.go).
 
-const claude, agy, codexCLI, grokCLI, opencodeCLI = "claude", "agy", "codex", "grok", "opencode"
+const claude, agy, codexCLI, grokCLI, opencodeCLI, vibeCLI = "claude", "agy", "codex", "grok", "opencode", "vibe"
 
-var agentNames = map[string]string{claude: "Claude Code", agy: "Antigravity", codexCLI: "Codex", grokCLI: "Grok Build", opencodeCLI: "OpenCode"}
+var agentNames = map[string]string{claude: "Claude Code", agy: "Antigravity", codexCLI: "Codex", grokCLI: "Grok Build", opencodeCLI: "OpenCode", vibeCLI: "Mistral Vibe"}
 
 func mineDir() string { return filepath.Dir(panDir()) }
 
@@ -264,7 +264,7 @@ func modeLabelSetCmd(args []string) error {
 
 func on(args []string) error {
 	if len(args) != 1 || agentNames[args[0]] == "" {
-		return errors.New("usage: arcadery on claude | agy | codex | grok | opencode")
+		return errors.New("usage: arcadery on claude | agy | codex | grok | opencode | vibe")
 	}
 	if _, err := exec.LookPath(args[0]); err != nil {
 		// The window's PATH is short on Unix: ask the login shell, where the sessions start.
@@ -529,8 +529,12 @@ func (s sitter) next() (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids := map[string]string{claude: session, agy: s.findID(agy), codexCLI: s.findID(codexCLI), grokCLI: gID, opencodeCLI: oID}
-	fresh := ids[agent] == "" || agent == claude && !hasTalked(session) || agent == grokCLI && !grokTalked(gID) || agent == opencodeCLI && !opencodeTalked(oID)
+	vID, err := vibeID(s.home)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]string{claude: session, agy: s.findID(agy), codexCLI: s.findID(codexCLI), grokCLI: gID, opencodeCLI: oID, vibeCLI: vID}
+	fresh := ids[agent] == "" || agent == claude && !hasTalked(session) || agent == grokCLI && !grokTalked(gID) || agent == opencodeCLI && !opencodeTalked(oID) || agent == vibeCLI && !vibeTalked(vID)
 	if agent == agy && !fresh {
 		if pct, ok := agyContextUsedPct(ids[agy]); ok && pct >= agyRotatePct {
 			fresh = true
@@ -611,6 +615,15 @@ func (s sitter) next() (*exec.Cmd, error) {
 				return nil, err
 			}
 			s.agyRoleDir = dir
+		}
+	}
+	if agent == vibeCLI {
+		dir, err := s.vibeRole()
+		if err != nil {
+			return nil, err
+		}
+		if s.home == panDir() {
+			panCwd = dir // as on Antigravity: outside Herdr's manual
 		}
 	}
 	args, err := s.commandArgs(agent, ids, fresh, hello)
@@ -722,8 +735,10 @@ func (s sitter) commandArgs(agent string, ids map[string]string, fresh bool, hel
 		// sets with this sitter's role as its agent's system prompt. -s continues or creates
 		// the conversation, so there is no separate resume flag. No -p: see next().
 		args = []string{"--standalone", "-s", ids[opencodeCLI]}
+	case vibeCLI:
+		args = s.vibeArgs(ids[vibeCLI], fresh)
 	}
-	if s.home == panDir() && agent != claude && agent != agy && agent != opencodeCLI && (agent != grokCLI || grokExtra(s.folder, filepath.Dir(mineDir()))) {
+	if s.home == panDir() && agent != claude && agent != agy && agent != opencodeCLI && agent != vibeCLI && (agent != grokCLI || grokExtra(s.folder, filepath.Dir(mineDir()))) {
 		dirs := []string{"--add-dir", filepath.Dir(mineDir())}
 		args = append(args, dirs...)
 	}

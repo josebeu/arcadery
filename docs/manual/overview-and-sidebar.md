@@ -33,7 +33,7 @@ From top to bottom:
 
 ## Bottom Harness Switcher & Limits Bar
 
-Running along the bottom edge of the window, the bar merges harness switching with live usage meters for **Claude**, **Antigravity**, **Codex**, **Grok Build**, and **OpenCode**:
+Running along the bottom edge of the window, the bar merges harness switching with live usage meters for **Claude**, **Antigravity**, **Codex**, **Grok Build**, **OpenCode**, and **Mistral Vibe**:
 
 - The **active harness** is expanded with an emerald top bar and live usage meters (`5h` / `week` percentages and reset countdowns).
 - **Inactive harnesses** stay compact with their icon and stacked percentage readings (full details and forecast on hover).

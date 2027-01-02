@@ -35,7 +35,9 @@ const (
 )
 
 var (
-	semVerRE     = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	// vX.Y.Z, or vX.Y.Z-N for an extra release after it. Builds up to 1.3.1 refuse the second form, so
+	// release.yml never makes one the latest.
+	semVerRE     = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([1-9][0-9]*))?$`)
 	backupSafeRE = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 	errNoRelease = errors.New("no published release found")
 )
@@ -44,6 +46,7 @@ type semVer struct {
 	major int
 	minor int
 	patch int
+	extra int
 }
 
 func parseSemVer(raw string) (semVer, bool) {
@@ -61,7 +64,14 @@ func parseSemVer(raw string) (semVer, bool) {
 	if err1 != nil || err2 != nil || err3 != nil {
 		return semVer{}, false
 	}
-	return semVer{major: maj, minor: min, patch: pat}, true
+	extra := 0
+	if m[4] != "" {
+		var err error
+		if extra, err = strconv.Atoi(m[4]); err != nil {
+			return semVer{}, false
+		}
+	}
+	return semVer{major: maj, minor: min, patch: pat, extra: extra}, true
 }
 
 func (a semVer) compare(b semVer) int {
@@ -78,6 +88,11 @@ func (a semVer) compare(b semVer) int {
 		return 1
 	case a.patch != b.patch:
 		if a.patch < b.patch {
+			return -1
+		}
+		return 1
+	case a.extra != b.extra:
+		if a.extra < b.extra {
 			return -1
 		}
 		return 1
